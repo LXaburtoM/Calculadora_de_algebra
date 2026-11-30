@@ -8,7 +8,7 @@ Elaborado por: Manuel Antonio Mayorga Mendoza, Andy Daivari Canales Reyes,
                Antonio Esteban Vargas Ramírez, Luis Xavier Aburto Mantilla.
 """
 
-from core.guia.formato import M, V, F
+from core.guia.formato import M, V, F, fmt, ecuacion
 
 TOTAL = 131
 
@@ -412,15 +412,26 @@ def _bonita(f: str) -> str:
     return f.replace("*", "").replace("exp(x)", "eˣ").replace("exp(-x)", "e⁻ˣ").replace(" - ", " − ")
 
 
-def titulo(numero: int) -> str:
-    """Nombre corto del numeral para la lista."""
+def _tupla(v) -> str:
+    return "(" + ", ".join(fmt(x) for x in v) + ")"
+
+
+def _fila1(A) -> str:
+    return "fila 1: " + " ".join(fmt(x) for x in A[0])
+
+
+def _ec1(aug) -> str:
+    return ecuacion(aug[0][:-1], aug[0][-1])
+
+
+def _base_titulo(numero: int) -> str:
+    """Tipo de ejercicio (se repite entre numerales del mismo grupo)."""
     if numero in _TITULOS_FIJOS:
         return _TITULOS_FIJOS[numero]
     r, d, _ = DATOS[numero]
     if r == "sistema":
         m, n = len(d["aug"]), len(d["aug"][0]) - 1
-        return ("Intersección de rectas" if d.get("rectas") else
-                f"Sistema {m}×{n}" + (" · solución general" if n > m or numero >= 16 else ""))
+        return "Intersección de rectas" if d.get("rectas") else f"Sistema {m}×{n}"
     if r == "balanceo":
         return "Balanceo: " + " + ".join(f for f, _ in d["reactivos"]) + " → " + \
                " + ".join(f for f, _ in d["productos"])
@@ -431,7 +442,7 @@ def titulo(numero: int) -> str:
         n = len(d["A"])
         return f"Inversa {n}×{n} por Gauss-Jordan" if numero != 78 else "¿Es invertible?"
     if r == "cramer":
-        return f"Regla de Cramer {len(d['aug'])}×{len(d['aug'])}"
+        return f"Cramer {len(d['aug'])}×{len(d['aug'])}"
     if r == "biseccion":
         return f"Bisección: {_bonita(d['f'])}"
     if r == "newton":
@@ -441,17 +452,72 @@ def titulo(numero: int) -> str:
     if r == "posicional":
         return "Notación posicional: " + ", ".join(n for _, n, _ in d["numeros"])
     return {
-        "formas": "¿Escalonada o reducida?", "pivotes": "FER y posiciones pivote",
-        "forma_matricial": "Forma matricial Ax = b", "producto_av": "Producto Av como combinación lineal",
+        "formas": "¿Escalonada o reducida?", "pivotes": "FER y pivotes",
+        "forma_matricial": "Forma matricial Ax = b", "producto_av": "Producto Av",
         "vectores": "u + v y u − 2v", "vectorial_a_sistema": "Ecuación vectorial → sistema",
         "sistema_a_vectorial": "Sistema → ecuación vectorial", "comb_lineal": "¿b es combinación lineal?",
         "parametro_h": "Valor de h para y ∈ Gen{v₁, v₂, v₃}", "independencia": "Independencia lineal",
         "polinomios": "Polinomios: ¿LI o LD?", "planos": "Intersección de dos planos",
         "distributiva": "A(u + v) = Au + Av", "transpuesta": "(r(A + B))ᵀ = r(Aᵀ + Bᵀ)",
         "expresiones68": "Aᵀ − AB y AB − Bᵀ", "det_independencia": "Independencia con determinante",
-        "det_producto": "det(AB) = det(A)·det(B)", "inversa_adjunta": "Inversa por adjunta y cofactores",
-        "lu": "Ax = b con la LU dada",
+        "det_producto": "det(AB) = det(A)·det(B)", "inversa_adjunta": "Inversa por adjunta",
+        "lu": "Ax = b con LU",
     }.get(r, r)
+
+
+def _distintivo(numero: int) -> str:
+    """Dato corto que distingue el numeral de sus vecinos del mismo tipo."""
+    r, d, _ = DATOS[numero]
+    if r in ("sistema", "forma_matricial", "sistema_a_vectorial", "cramer"):
+        # La primera ecuación que no comparte con otro numeral del mismo tipo (18 y 19 empiezan igual)
+        base = _base_titulo(numero)
+        otros = [DATOS[k][1]["aug"] for k in DATOS if k != numero and _base_titulo(k) == base]
+        for i, fila in enumerate(d["aug"]):
+            if all(i >= len(o) or o[i] != fila for o in otros):
+                return ecuacion(fila[:-1], fila[-1])
+        return _ec1(d["aug"])
+    if r == "formas":
+        return f"matrices a) a {d['matrices'][-1][0]})"
+    if r in ("pivotes", "determinante", "inversa_gj", "inversa_adjunta"):
+        return _fila1(d["A"])
+    if r == "producto_av":
+        return f"v = {_tupla(d['v'])}"
+    if r == "vectorial_a_sistema":
+        return f"= {_tupla(d['b'])}"
+    if r == "comb_lineal":
+        de = "columnas de A" if d.get("nombre") == "A" else "a₁, a₂, a₃"
+        return f"{de}, b = {_tupla(d['b'])}"
+    if r == "independencia":
+        return ", ".join("{" + ", ".join(c) + "}" for _, c in d["conjuntos"])
+    if r == "distributiva":
+        return f"u = {_tupla(d['u'])}, v = {_tupla(d['v'])}"
+    if r == "transpuesta":
+        return f"r = {fmt(d['r'])}"
+    if r == "lu":
+        return f"b = {_tupla(d['b'])}"
+    if r == "newton":
+        extra = f", {d['max_iter']} iteraciones" if d.get("fijas") else f", εs = {d['es']} %"
+        return f"x₀ = {d['x0']:g}{extra}"
+    return ""
+
+
+def _repetidos() -> set[str]:
+    vistos, repetidos = set(), set()
+    for n in DATOS:
+        base = _base_titulo(n)
+        (repetidos if base in vistos else vistos).add(base)
+    return repetidos
+
+
+def titulo(numero: int) -> str:
+    """Nombre corto del numeral para la lista. Si el tipo se repite en otros
+    numerales, se agrega el dato que lo distingue (primera ecuación, fila 1, v…)."""
+    base = _base_titulo(numero)
+    if base in _REPETIDOS:
+        extra = _distintivo(numero)
+        if extra:
+            return f"{base} · {extra}"
+    return base
 
 
 def ejercicio(numero: int) -> dict:
@@ -478,3 +544,6 @@ def ejercicio(numero: int) -> dict:
 
 def todos() -> list[dict]:
     return [ejercicio(n) for n in range(1, TOTAL + 1)]
+
+
+_REPETIDOS = _repetidos()
