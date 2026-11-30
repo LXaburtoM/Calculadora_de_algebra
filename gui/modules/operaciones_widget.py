@@ -116,9 +116,11 @@ class OperacionesWidget(QWidget):
         self.selector_seccion.seleccionar(idx)
         self._cambiar_seccion(idx)
 
-    def cargar_matrices(self, op, A, B=None):
-        """op: índice de OPERACIONES_MATRICES (3 = A·B, 5 = inversa Gauss-Jordan, 6 = adjunta...)."""
+    def cargar_matrices(self, op, A, B=None, c=None):
+        """op: índice de OPERACIONES_MATRICES (2 = c·A, 3 = A·B, 4 = Aᵀ, 5 = inversa Gauss-Jordan, 6 = adjunta)."""
         self._ir_a_seccion(1)
+        if c is not None:
+            self.tabla_c_mat.item(0, 0).setText(formato_numero(c, True))
         self.combo_mat_op.setCurrentIndex(op)
         self._actualizar_modo_mat(op)
         self.spin_mA.setValue(len(A))
@@ -131,9 +133,13 @@ class OperacionesWidget(QWidget):
         if B is not None:
             self._llenar_matriz(self.tabla_B, [[formato_numero(x, True) for x in f] for f in B])
 
-    def cargar_vectores(self, v1, v2, op=0):
-        """op: 0 = suma, 1 = resta (índice de OPERACIONES_VECTORES)."""
+    def cargar_vectores(self, v1, v2=None, op=0, c=None):
+        """op: 0 = suma, 1 = resta, 2 = c·v₁ (índice de OPERACIONES_VECTORES)."""
         self._ir_a_seccion(0)
+        if c is not None:
+            self.tabla_c_vec.item(0, 0).setText(formato_numero(c, True))
+        self._actualizar_modo_vec(op)
+        v2 = v2 if v2 is not None else [0] * len(v1)
         self.combo_vec_op.setCurrentIndex(op)
         self.spin_vec_n.setValue(len(v1))
         self._actualizar_tablas_vec()

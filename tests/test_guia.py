@@ -109,8 +109,8 @@ class TestGuiaInterfaz(unittest.TestCase):
     def test_abrir_en_cada_modulo(self):
         g = self.w.guia_widget
         destinos = {1: self.w.ecuaciones_widget, 31: self.w.operaciones_widget, 41: self.w.operaciones_widget,
-                    47: self.w.operaciones_widget, 69: self.w.determinantes_widget, 79: self.w.operaciones_widget,
-                    82: self.w.operaciones_widget, 90: self.w.determinantes_widget, 96: self.w.lu_widget,
+                    47: self.w.operaciones_widget, 69: self.w.determinantes_widget, 79: self.w.determinantes_widget,
+                    82: self.w.determinantes_widget, 90: self.w.determinantes_widget, 96: self.w.operaciones_widget,
                     101: self.w.metodos_numericos_widget, 106: self.w.metodos_numericos_widget,
                     109: self.w.metodos_numericos_widget, 117: self.w.newton_widget, 126: self.w.iterativos_widget}
         for n, widget in destinos.items():
@@ -126,6 +126,68 @@ class TestGuiaInterfaz(unittest.TestCase):
         # Bisección abierta desde la guía usa el criterio de la guía
         self.assertEqual(self.w.metodos_numericos_widget.criterio_biseccion(), "porcentual")
         self.assertEqual(self.w.iterativos_widget.criterio_actual(), "porcentual")
+
+
+class TestCargasPorParte(unittest.TestCase):
+    """Cada parte de cada numeral se abre en su módulo y se calcula sin errores."""
+
+    @classmethod
+    def setUpClass(cls):
+        from PyQt6.QtWidgets import QApplication, QMessageBox
+        from gui.main_window import MainWindow
+        cls.app = QApplication.instance() or QApplication([])
+        cls.avisos = []
+        cls._originales = {}
+        for nombre in ("critical", "warning", "information"):
+            cls._originales[nombre] = getattr(QMessageBox, nombre)
+            setattr(QMessageBox, nombre, staticmethod(lambda *a, **k: cls.avisos.append(a[1:3])))
+        cls.w = MainWindow()
+
+    @classmethod
+    def tearDownClass(cls):
+        from PyQt6.QtWidgets import QMessageBox
+        for nombre, funcion in cls._originales.items():
+            setattr(QMessageBox, nombre, funcion)
+
+    def test_partes_de_varios_pasos(self):
+        from core.guia.cargas import cargas
+        self.assertEqual([c["etiqueta"] for c in cargas(61)],
+                         ["1) u + v", "1) A(u + v)", "2) Au", "2) Av", "2) Au + Av"])
+        self.assertEqual(len(cargas(12)), 5)
+        self.assertEqual(len(cargas(34)), 6)
+        self.assertEqual(cargas(108), [])
+        self.assertEqual(sum(len(cargas(n)) for n in range(1, TOTAL + 1)), 215)
+
+    def test_selector_de_cada_modulo_carga_todo(self):
+        w = self.w
+        con_selector = [i for i, s in enumerate(w.selectores_guia) if s is not None]
+        self.assertEqual(len(con_selector), 7)
+        total = 0
+        for i in con_selector:
+            selector = w.selectores_guia[i]
+            w.activar_modulo(i)
+            self.assertFalse(selector.isHidden())
+            for k in range(1, selector.count()):
+                with self.subTest(parte=selector.itemText(k)):
+                    selector.setCurrentIndex(k)
+                    selector._al_activar(k)
+                    self.assertIs(w.stack.currentWidget(), w.modulos[i])
+                    total += 1
+        self.assertEqual(total, 215)
+        self.assertEqual(self.avisos, [])
+
+    def test_menu_de_partes_en_la_guia(self):
+        g = self.w.guia_widget
+        g.mostrar(64)
+        menu = g.btn_abrir.menu()
+        self.assertIsNotNone(menu)
+        self.assertEqual([a.text() for a in menu.actions()], ["(5/3)·B", "A − (5/3)·B", "(A − cB)·C"])
+        menu.actions()[1].trigger()
+        self.assertIs(self.w.stack.currentWidget(), self.w.operaciones_widget)
+        selector = self.w.selectores_guia[self.w.modulos.index(self.w.operaciones_widget)]
+        self.assertEqual(selector.currentText(), "64 · A − (5/3)·B")
+        g.mostrar(1)
+        self.assertIsNone(g.btn_abrir.menu())
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ from gui.modules.verificador_widget import VerificadorWidget
 from gui.modules.metodos_numericos_widget import MetodosNumericosWidget
 from gui.modules.iterativos_widget import IterativosWidget
 from gui.modules.newton_widget import NewtonWidget
-from gui.modules.guia_widget import GuiaWidget
+from gui.modules.guia_widget import GuiaWidget, SelectorGuia
 from core.newton import CRITERIO
 from gui.styles import construir_estilo, colores_enfasis, TEMAS, ENFASIS
 from gui.componentes import BotonIcono, icono, icono_estados
@@ -392,6 +392,19 @@ class MainWindow(QMainWindow):
             if izq:
                 lay.addWidget(izq)
 
+        # «Guía del examen»: en cada módulo, los numerales de la guía que se resuelven ahí
+        claves = {self.ecuaciones_widget: "sistemas", self.determinantes_widget: "determinantes",
+                  self.operaciones_widget: "operaciones", self.lu_widget: "lu",
+                  self.metodos_numericos_widget: "numericos", self.iterativos_widget: "iterativos",
+                  self.newton_widget: "newton"}
+        self.selectores_guia = []
+        for w in self.modulos:
+            selector = SelectorGuia(claves[w]) if w in claves else None
+            if selector:
+                selector.elegido.connect(self.abrir_desde_guia)
+                lay.addWidget(selector)
+            self.selectores_guia.append(selector)
+
         lay.addStretch()
 
         self.btn_teoremas = BotonIcono("ayuda", "Teoremas clave del módulo")
@@ -495,8 +508,8 @@ class MainWindow(QMainWindow):
             item.marcar(i == idx)
         for i, b in enumerate(self.items_riel):
             b.setChecked(i == idx)
-        for i, (izq, der) in enumerate(zip(self.barras_izq, self.barras_der)):
-            for w in (izq, der):
+        for i, (izq, der, guia) in enumerate(zip(self.barras_izq, self.barras_der, self.selectores_guia)):
+            for w in (izq, der, guia):
                 if w:
                     w.setVisible(i == idx)
         self.txt_teoremas.setPlainText(TEOREMAS[idx])
@@ -507,18 +520,20 @@ class MainWindow(QMainWindow):
         destinos = {
             "sistemas": (self.ecuaciones_widget, lambda w: w.cargar_matriz_aumentada(datos["aug"])),
             "forma": (self.ecuaciones_widget, lambda w: w.cargar_matriz_aumentada(datos["aug"])),
-            "vectores": (self.operaciones_widget, lambda w: w.cargar_vectores(datos["v1"], datos["v2"])),
+            "vectores": (self.operaciones_widget, lambda w: w.cargar_vectores(
+                datos["v1"], datos.get("v2"), datos.get("op", 0), datos.get("c"))),
             "det": (self.determinantes_widget, lambda w: w.cargar_determinante(datos["A"], datos.get("metodo", "reduccion"))),
             "cramer": (self.determinantes_widget, lambda w: w.cargar_cramer(datos["aug"])),
             "lu": (self.lu_widget, lambda w: w.cargar(datos["A"], datos["b"])),
-            "matrices": (self.operaciones_widget, lambda w: w.cargar_matrices(datos["op"], datos["A"], datos.get("B"))),
+            "matrices": (self.operaciones_widget,
+                         lambda w: w.cargar_matrices(datos["op"], datos["A"], datos.get("B"), datos.get("c"))),
             "inversa": (self.operaciones_widget,
                         lambda w: w.cargar_matrices(5 if datos.get("metodo") == "gauss" else 6, datos["A"])),
             "comb_lineal": (self.operaciones_widget, lambda w: w.cargar_comb_lineal(datos["columnas"], datos["b"])),
             "independencia": (self.operaciones_widget, lambda w: w.cargar_independencia(datos["vectores"])),
             "biseccion": (self.metodos_numericos_widget, lambda w: w.cargar_biseccion(
                 datos["f"], datos["a"], datos["b"], datos["es"], datos["max_iter"], "porcentual")),
-            "posicional": (self.metodos_numericos_widget, lambda w: w.cargar_posicional(datos["numero"])),
+            "posicional": (self.metodos_numericos_widget, lambda w: w.cargar_posicional(datos["valor"])),
             "errores": (self.metodos_numericos_widget, lambda w: w.cargar_errores(datos["xv"], datos["xa"])),
             "propagacion": (self.metodos_numericos_widget,
                             lambda w: w.cargar_propagacion(datos["f"], datos["x"], datos["dx"])),
@@ -531,7 +546,16 @@ class MainWindow(QMainWindow):
             return
         widget, cargar = destinos[modulo]
         cargar(widget)
-        self.activar_modulo(self.modulos.index(widget))
+        indice = self.modulos.index(widget)
+        # El selector «Guía del examen» del módulo muestra qué numeral está cargado
+        selector = self.selectores_guia[indice]
+        if selector is not None:
+            for i in range(1, selector.count()):
+                dato = selector.itemData(i)
+                if dato["numero"] == datos.get("numero") and dato["etiqueta"] == datos.get("etiqueta"):
+                    selector.setCurrentIndex(i)
+                    break
+        self.activar_modulo(indice)
         if modulo == "forma":
             # ¿Está la matriz en forma escalonada? (botón «¿Escalonada?» del módulo)
             widget.analizar_forma_actual()

@@ -15,10 +15,11 @@ import random
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QPushButton, QSplitter, QTextBrowser, QAbstractItemView,
+    QPushButton, QSplitter, QTextBrowser, QAbstractItemView, QComboBox, QMenu,
 )
 
 from core.guia import TOTAL, todos, resolver
+from core.guia.cargas import por_modulo
 from gui.componentes import ControlSegmentado, Tarjeta
 from gui.entrada import boton_principal
 from gui import sonido
@@ -29,7 +30,7 @@ FILTROS = [("Todos", None), ("Unidad I", 1), ("Unidad II", 2), ("Unidad IV", 4)]
 FRASES_RULETA = [
     "¡Te tocó el {n}! Respira hondo.",
     "La ruleta habló: numeral {n}.",
-    "Numeral {n}. Tú puedes 💪",
+    "Numeral {n}. Tú puedes.",
     "Salió el {n}. Que no cunda el pánico.",
     "¡{n}! A demostrar que la calculadora no miente.",
     "El destino eligió el {n}. Cronómetro en marcha.",
@@ -74,7 +75,7 @@ class GuiaWidget(QWidget):
         self.btn_abrir.setToolTip("Carga este ejercicio en el módulo de la calculadora y lo calcula ahí")
         self.btn_abrir.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_abrir.clicked.connect(self.abrir_modulo)
-        self.btn_ruleta = boton_principal("🎲 Girar ruleta", "Elige un numeral al azar, como en la defensa "
+        self.btn_ruleta = boton_principal("Girar ruleta", "Elige un numeral al azar, como en la defensa "
                                                             "(Ctrl+Enter)", self.girar_ruleta)
         self.barra_der = QWidget()
         lay = QHBoxLayout(self.barra_der)
@@ -271,9 +272,7 @@ class GuiaWidget(QWidget):
                     self.lista.blockSignals(False)
                     break
         self.solucion = resolver(numero)
-        self.btn_abrir.setEnabled(self.solucion.abrir is not None)
-        self.btn_abrir.setToolTip("Carga este ejercicio en el módulo de la calculadora y lo calcula ahí"
-                                  if self.solucion.abrir else "Este numeral se resuelve solo aquí, en la guía")
+        self._preparar_boton_abrir()
         self._render()
 
     def _cambiar_modo(self, idx):
@@ -364,9 +363,26 @@ class GuiaWidget(QWidget):
 
     # ── Abrir en el módulo ───────────────────────────────────────────
 
-    def abrir_modulo(self):
-        if self.solucion and self.solucion.abrir:
-            self.abrir_en_modulo.emit(dict(self.solucion.abrir))
+    def _preparar_boton_abrir(self):
+        """Una parte: el botón la abre. Varias: el botón despliega un menú con cada parte."""
+        partes = self.solucion.cargas
+        self.btn_abrir.setEnabled(bool(partes))
+        if len(partes) > 1:
+            menu = QMenu(self.btn_abrir)
+            for carga in partes:
+                accion = menu.addAction(carga["etiqueta"])
+                accion.triggered.connect(lambda _, c=carga: self.abrir_en_modulo.emit(dict(c, numero=self.actual)))
+            self.btn_abrir.setMenu(menu)
+            self.btn_abrir.setToolTip(f"Este numeral tiene {len(partes)} partes: elige cuál abrir")
+        else:
+            self.btn_abrir.setMenu(None)
+            self.btn_abrir.setToolTip("Carga este ejercicio en su módulo y lo calcula ahí" if partes
+                                      else "Este numeral se resuelve solo aquí, en la guía")
+
+    def abrir_modulo(self, parte: int = 0):
+        """Abre la parte indicada del numeral actual en su módulo."""
+        if self.solucion and self.solucion.cargas:
+            self.abrir_en_modulo.emit(dict(self.solucion.cargas[parte], numero=self.actual))
 
     # ── Ruleta ───────────────────────────────────────────────────────
 
@@ -448,3 +464,32 @@ class GuiaWidget(QWidget):
     def aplicar_tema(self, paleta):
         self.paleta = paleta
         self._render()
+
+
+class SelectorGuia(QComboBox):
+    """Combo «Guía del examen» de la barra de cada módulo.
+
+    Lista solo los numerales (y sus partes) que se resuelven en ese módulo. Al elegir
+    uno, la ventana principal carga sus datos y lo calcula.
+    """
+
+    elegido = pyqtSignal(dict)
+
+    def __init__(self, modulo: str, parent=None):
+        super().__init__(parent)
+        self.addItem("Guía del examen")
+        for numero, carga in por_modulo(modulo):
+            self.addItem(f"{numero} · {carga['etiqueta']}", dict(carga, numero=numero))
+        self.setToolTip("Carga un ejercicio de la guía con sus datos y lo calcula")
+        # Mismo tamaño que el combo «Ejemplos» de los módulos
+        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.setMinimumContentsLength(14)
+        self.view().setMinimumWidth(340)
+        self.setFixedHeight(32)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.activated.connect(self._al_activar)
+
+    def _al_activar(self, indice: int):
+        carga = self.itemData(indice)
+        if carga:
+            self.elegido.emit(carga)

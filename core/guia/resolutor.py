@@ -30,6 +30,7 @@ from core.algebra_avanzada import (
 from core.factorizacion_lu import resolver_sistema_lu, verificar_solucion_ax_b
 from core.guia import extras
 from core.guia.banco import ejercicio
+from core.guia.cargas import cargas
 from core.guia.formato import F, fmt, mat, vec, var, sistema, ecuacion, termino, lista_valores
 from core.guia.teoria import teoria
 
@@ -53,7 +54,8 @@ class Solucion:
     respuesta: list[str] = field(default_factory=list)
     idea: str = ""
     preguntas: list[tuple[str, str]] = field(default_factory=list)
-    abrir: dict | None = None
+    abrir: dict | None = None          # primera parte (compatibilidad)
+    cargas: list[dict] = field(default_factory=list)   # partes que se abren en la calculadora
     error: str | None = None
 
 
@@ -193,8 +195,7 @@ def r_sistema(num, d):
     s = _base(num, "sistema",
               objetivo="Resolver el sistema con operaciones elementales de fila, clasificarlo y verificar la solución.",
               planteamiento="Sistema:\n" + sistema(aug) + "\n\nMatriz aumentada [A | b]:\n"
-                            + mat(aug, barra=len(aug[0]) - 1),
-              abrir={"modulo": "sistemas", "aug": aug})
+                            + mat(aug, barra=len(aug[0]) - 1))
     info = analizar_sistema(aug)
     s.pasos = info["pasos"]
     s.pasos.append(Paso("Clasificación", "Se compara el número de pivotes de A con el número de incógnitas y se "
@@ -214,7 +215,6 @@ def r_formas(num, d):
     s = _base(num, "formas", objetivo="Clasificar cada matriz como FER, solo escalonada o no escalonada, "
                                       "justificando con las propiedades.")
     s.planteamiento = "\n\n".join(f"{et})\n{mat(A)}" for et, A in d["matrices"])
-    s.abrir = {"modulo": "forma", "aug": d["matrices"][0][1]}
     for et, A in d["matrices"]:
         info = analizar_forma(A, len(A), len(A[0]))
         detalle = "\n".join(f"   {OK if ok else NO} {texto}  → {msg}" for _, texto, ok, msg in info["propiedades"])
@@ -234,8 +234,7 @@ def r_pivotes(num, d):
     A = d["A"]
     m, ncols = len(A), len(A[0])
     s = _base(num, "pivotes", objetivo="Llevar la matriz a la FER y señalar las posiciones y columnas pivote.",
-              planteamiento="Matriz:\n" + mat(A),
-              abrir={"modulo": "sistemas", "aug": A})
+              planteamiento="Matriz:\n" + mat(A))
     res = reducir_por_filas(A, m, ncols - 1, detener_si_inconsistente=False)
     s.pasos = pasos_gauss(res, None)
     piv = {(i, c) for i, c in res["pivotes"]}
@@ -255,7 +254,7 @@ def r_forma_matricial(num, d):
     A = [f[:n] for f in aug]
     b = [f[n] for f in aug]
     s = _base(num, "forma_matricial", objetivo="Escribir el sistema como Ax = b e identificar A, x y b.",
-              planteamiento="Sistema:\n" + sistema(aug), abrir={"modulo": "sistemas", "aug": aug})
+              planteamiento="Sistema:\n" + sistema(aug))
     s.pasos = [
         Paso("Matriz de coeficientes A", "Fila i = coeficientes de la ecuación i; columna j = coeficientes de xⱼ "
              "(si una variable no aparece, su coeficiente es 0).", mat(A)),
@@ -282,8 +281,7 @@ def r_producto_av(num, d):
     A, v = d["A"], d["v"]
     m, n = len(A), len(A[0])
     s = _base(num, "producto_av", objetivo="Calcular Av y escribirlo como combinación lineal de las columnas de A.",
-              planteamiento=f"A =\n{mat(A)}\n\n{vec(v, 'v')}",
-              abrir={"modulo": "matrices", "op": 3, "A": A, "B": [[x] for x in v]})
+              planteamiento=f"A =\n{mat(A)}\n\n{vec(v, 'v')}")
     C, pasos, _ = multiplicar_matrices(A, [[x] for x in v], m, n, 1)
     Av = [fila[0] for fila in C]
     s.pasos.append(Paso("a) Producto fila por columna", f"A es {m} × {n} y v tiene {n} entradas: el producto está "
@@ -316,8 +314,6 @@ def r_vectores(num, d):
         s.pasos.append(Paso(f"{et}) u − 2v", "Primero 2v (cada componente por 2) y luego u − 2v.",
                             "2v:\n" + "\n".join(p2) + "\nu − 2v:\n" + "\n".join(p3)))
         s.respuesta.append(f"{et}) u + v = {vec(suma)},   u − 2v = {vec(resta)}")
-    _, u0, v0 = d["casos"][0]
-    s.abrir = {"modulo": "vectores", "v1": u0, "v2": v0}
     return s
 
 
@@ -328,7 +324,7 @@ def r_vectorial_a_sistema(num, d):
     homogeneo = all(x == 0 for x in b)
     s = _base(num, "vectorial", objetivo="Pasar la ecuación vectorial a un sistema y analizar sus soluciones.",
               planteamiento="Ecuación vectorial:\n   " + " + ".join(f"{var(j)}·{vec(cols[j])}" for j in range(n))
-                            + f" = {vec(b)}", abrir={"modulo": "sistemas", "aug": aug})
+                            + f" = {vec(b)}")
     s.pasos.append(Paso("Sistema equivalente", "Se iguala componente por componente: la fila i usa la i-ésima "
                         "entrada de cada vector.", sistema(aug) + "\n\n" + mat(aug, barra=n)))
     info = analizar_sistema(aug)
@@ -348,7 +344,7 @@ def r_sistema_a_vectorial(num, d):
     cols = [[aug[i][j] for i in range(m)] for j in range(n)]
     b = [f[n] for f in aug]
     s = _base(num, "vectorial", objetivo="Escribir el sistema como ecuación vectorial y analizar su solución.",
-              planteamiento="Sistema:\n" + sistema(aug), abrir={"modulo": "sistemas", "aug": aug})
+              planteamiento="Sistema:\n" + sistema(aug))
     s.pasos.append(Paso("Ecuación vectorial equivalente", "Cada columna de coeficientes forma un vector; las "
                         "incógnitas son los pesos.",
                         "   " + " + ".join(f"{var(j)}·{vec(cols[j])}" for j in range(n)) + f" = {vec(b)}"))
@@ -369,8 +365,7 @@ def r_comb_lineal(num, d):
     nombre = d.get("nombre", "a")
     s = _base(num, "comb_lineal", objetivo="Decidir si b es combinación lineal de las columnas (si el sistema "
                                            "[a₁ a₂ a₃ | b] es consistente) y, si lo es, dar los pesos.",
-              planteamiento="\n".join(f"   a{var(j)[1:]} = {vec(cols[j])}" for j in range(n)) + f"\n   b = {vec(b)}",
-              abrir={"modulo": "comb_lineal", "columnas": cols, "b": b})
+              planteamiento="\n".join(f"   a{var(j)[1:]} = {vec(cols[j])}" for j in range(n)) + f"\n   b = {vec(b)}")
     if nombre == "A":
         s.planteamiento = "Las columnas de A son:\n" + s.planteamiento
     r = es_combinacion_lineal(b, cols)
@@ -420,7 +415,6 @@ def r_parametro_h(num, d):
         info = analizar_sistema(aug)
         s.verificacion = [f"Con h = {fmt(h)}: " + info["clas"]["mensaje"] + f" {OK if info['res']['consistente'] else NO}"]
         s.verificado = info["res"]["consistente"]
-        s.abrir = {"modulo": "comb_lineal", "columnas": d["vectores"], "b": [row[-1] for row in aug]}
     s.respuesta = [r["conclusion"]]
     return s
 
@@ -452,7 +446,6 @@ def r_independencia(num, d):
                            + ("INDEPENDIENTE" if r["es_li"] else "DEPENDIENTE")
                            + f" ({r['num_pivotes']} pivotes para {r['k']} vectores).")
         ultimo = vs
-    s.abrir = {"modulo": "independencia", "vectores": ultimo}
     return s
 
 
@@ -468,7 +461,6 @@ def r_polinomios(num, d):
     A = [[vs[j][i] for j in range(3)] + [Fraction(0)] for i in range(3)]
     res = reducir_por_filas(A, 3, 3)
     s.pasos += pasos_gauss(res, 3)
-    s.abrir = {"modulo": "independencia", "vectores": vs}
     if not r["es_li"]:
         desp = solucion_general(res["rref"], 3, 3, res["pivotes"])
         libre = next(dd["var"] for dd in desp if dd["libre"])
@@ -493,7 +485,7 @@ def r_polinomios(num, d):
 def r_planos(num, d):
     aug = d["aug"]
     s = _base(num, "planos", objetivo="Decidir si los planos se cortan y describir la intersección.",
-              planteamiento="Planos:\n" + sistema(aug), abrir={"modulo": "sistemas", "aug": aug})
+              planteamiento="Planos:\n" + sistema(aug))
     info = analizar_sistema(aug)
     s.pasos = info["pasos"]
     s.verificacion, s.verificado = info["verif"], info["ok"]
@@ -510,7 +502,7 @@ def r_planos(num, d):
 def _problema_comun(num, d, tema="problema"):
     aug = d["aug"]
     s = _base(num, tema, objetivo="Definir variables, plantear el sistema y resolverlo con Gauss-Jordan; "
-                                  "interpretar el resultado.", abrir={"modulo": "sistemas", "aug": aug})
+                                  "interpretar el resultado.")
     partes = []
     if d.get("variables"):
         partes.append("Variables:\n" + "\n".join("   " + v for v in d["variables"]))
@@ -586,7 +578,6 @@ def r_balanceo(num, d):
     s.pasos.append(Paso("Una ecuación por elemento (átomos a la izquierda = a la derecha)",
                         "Se pasan los productos a la izquierda con signo negativo: queda un sistema HOMOGÉNEO.",
                         "\n".join(ecs) + "\n\n" + mat(r["A"], barra=k)))
-    s.abrir = {"modulo": "sistemas", "aug": r["A"]}
     s.pasos += pasos_gauss(r["res"], k)
     if r["error"]:
         s.error = r["error"]
@@ -663,7 +654,6 @@ def r_leontief(num, d):
                         "que gasta comprando a los demás. Pasando todo a la izquierda: (I − T)p = 0.",
                         "\n".join(ecs) + "\n\nMatriz aumentada:\n" + mat(r["A"], barra=3)))
     s.pasos += pasos_gauss(r["res"], 3)
-    s.abrir = {"modulo": "sistemas", "aug": r["A"]}
     nombres = [f"p_{c}" for c in corto]
     s.pasos.append(Paso("Solución general", "Una variable libre: los precios son proporcionales.",
                         "\n".join("   " + _despeje(dd, nombres) for dd in r["despejes"])))
@@ -694,8 +684,7 @@ def r_distributiva(num, d):
     A, u, v = d["A"], d["u"], d["v"]
     m, n = len(A), len(A[0])
     s = _base(num, "distributiva", objetivo="Comprobar con números que A(u + v) = Au + Av.",
-              planteamiento=f"A =\n{mat(A)}\n{vec(u, 'u')}\n{vec(v, 'v')}",
-              abrir={"modulo": "matrices", "op": 3, "A": A, "B": _col(sumar_vectores(u, v)[0])})
+              planteamiento=f"A =\n{mat(A)}\n{vec(u, 'u')}\n{vec(v, 'v')}")
     upv, p1, _ = sumar_vectores(u, v)
     izq, p2, _ = multiplicar_matrices(A, _col(upv), m, n, 1)
     Au, p3, _ = multiplicar_matrices(A, _col(u), m, n, 1)
@@ -731,7 +720,6 @@ def r_expresion(num, d):
                         "\n".join(p2) + "\n" + mat(D)),
                    Paso("(A − cB) · C", f"({len(D)} × {len(D[0])})·({len(C)} × {len(C[0])}) → resultado "
                         f"{len(D)} × {len(C[0])}. Fila por columna.", "\n".join(p3))]
-        s.abrir = {"modulo": "matrices", "op": 3, "A": D, "B": C}
     else:                          # A·(B − cC)
         s.planteamiento = f"A · (B − ({fmt(c)})·C)\n\nA =\n{mat(A)}\nB =\n{mat(B)}\nC =\n{mat(C)}"
         cC, p1, _ = escalar_por_matriz(c, C, len(C), len(C[0]))
@@ -742,7 +730,6 @@ def r_expresion(num, d):
                         "\n".join(p2) + "\n" + mat(D)),
                    Paso("A · (B − cC)", f"({len(A)} × {len(A[0])})·({len(D)} × {len(D[0])}) → resultado "
                         f"{len(A)} × {len(D[0])}. Fila por columna.", "\n".join(p3))]
-        s.abrir = {"modulo": "matrices", "op": 3, "A": A, "B": D}
     s.respuesta = ["Resultado:", mat(R)]
     return s
 
@@ -751,8 +738,7 @@ def r_transpuesta(num, d):
     A, B, r = d["A"], d["B"], d["r"]
     m, n = len(A), len(A[0])
     s = _base(num, "transpuesta", objetivo="Comprobar con números que (r(A + B))ᵀ = r(Aᵀ + Bᵀ).",
-              planteamiento=f"A =\n{mat(A)}\nB =\n{mat(B)}\nr = {fmt(r)}",
-              abrir={"modulo": "matrices", "op": 0, "A": A, "B": B})
+              planteamiento=f"A =\n{mat(A)}\nB =\n{mat(B)}\nr = {fmt(r)}")
     S, _, _ = sumar_matrices(A, B, m, n, m, n)
     rS, _, _ = escalar_por_matriz(r, S, m, n)
     izq, _, _ = transpuesta_matriz(rS, m, n)
@@ -776,7 +762,7 @@ def r_transpuesta(num, d):
 def r_expresiones68(num, d):
     A, B = d["A"], d["B"]
     s = _base(num, "expresiones68", objetivo="Calcular Aᵀ − AB y AB − Bᵀ.",
-              planteamiento=f"A =\n{mat(A)}\nB =\n{mat(B)}", abrir={"modulo": "matrices", "op": 3, "A": A, "B": B})
+              planteamiento=f"A =\n{mat(A)}\nB =\n{mat(B)}")
     At, _, _ = transpuesta_matriz(A, 3, 3)
     Bt, _, _ = transpuesta_matriz(B, 3, 3)
     AB, pAB, _ = multiplicar_matrices(A, B, 3, 3, 3)
@@ -825,8 +811,7 @@ def r_determinante(num, d):
     A = d["A"]
     n = len(A)
     s = _base(num, "determinante", objetivo=f"Calcular det({d.get('nombre', 'A')}).",
-              planteamiento=f"{d.get('nombre', 'A')} =\n{mat(A)}",
-              abrir={"modulo": "det", "A": A, "metodo": "sarrus" if n == 3 else "reduccion"})
+              planteamiento=f"{d.get('nombre', 'A')} =\n{mat(A)}")
     det_r, paso_r = _pasos_reduccion_det(A)
     if not d.get("solo_reduccion"):
         if n == 3:
@@ -849,8 +834,7 @@ def r_det_independencia(num, d):
     vs = d["vectores"]
     A = [[vs[j][i] for j in range(3)] for i in range(3)]
     s = _base(num, "det_independencia", objetivo="Usar det([v₁ v₂ v₃]) para decidir si son LI.",
-              planteamiento="\n".join(f"   v{j + 1} = {vec(v)}" for j, v in enumerate(vs)),
-              abrir={"modulo": "det", "A": A, "metodo": "sarrus"})
+              planteamiento="\n".join(f"   v{j + 1} = {vec(v)}" for j, v in enumerate(vs)))
     s.pasos.append(Paso("Matriz con los vectores como columnas", "Los vectores son LI ⇔ esta matriz es invertible "
                         "⇔ su determinante es distinto de cero.", mat(A)))
     det, pasos_s, _ = determinante_sarrus(A)
@@ -867,7 +851,7 @@ def r_det_independencia(num, d):
 def r_det_producto(num, d):
     A, B = d["A"], d["B"]
     s = _base(num, "det_producto", objetivo="Comprobar que det(AB) = det(A)·det(B).",
-              planteamiento=f"A =\n{mat(A)}\nB =\n{mat(B)}", abrir={"modulo": "matrices", "op": 3, "A": A, "B": B})
+              planteamiento=f"A =\n{mat(A)}\nB =\n{mat(B)}")
     dA, pA, _ = determinante_sarrus(A)
     dB, pB, _ = determinante_sarrus(B)
     AB, pAB, _ = multiplicar_matrices(A, B, 3, 3, 3)
@@ -898,12 +882,11 @@ def r_inversa_gj(num, d):
     n = len(A)
     s = _base(num, "inversa_gj", objetivo="Decidir si A es invertible (con el determinante) y calcular A⁻¹ con "
                                           "Gauss-Jordan sobre [A | I].",
-              planteamiento=f"A =\n{mat(A)}", abrir={"modulo": "inversa", "A": A, "metodo": "gauss"})
+              planteamiento=f"A =\n{mat(A)}")
     det, paso_r = _pasos_reduccion_det(A)
     paso_r.titulo = "Determinante por operaciones elementales"
     s.pasos.append(paso_r)
     if det == 0:
-        s.abrir = {"modulo": "det", "A": A, "metodo": "sarrus" if n == 3 else "reduccion"}
         s.pasos.append(Paso("Conclusión", "Una matriz es invertible si y solo si su determinante es distinto de cero.",
                             "   det(A) = 0"))
         s.respuesta = ["det(A) = 0  →  A NO es invertible."]
@@ -936,7 +919,7 @@ def r_inversa_adjunta(num, d):
     A = d["A"]
     n = len(A)
     s = _base(num, "inversa_adjunta", objetivo="Calcular A⁻¹ = (1/det A)·adj(A) con menores y cofactores.",
-              planteamiento=f"A =\n{mat(A)}", abrir={"modulo": "inversa", "A": A, "metodo": "adjunta"})
+              planteamiento=f"A =\n{mat(A)}")
     det, pasos_s, _ = determinante_sarrus(A)
     s.pasos.append(Paso("1) det(A) por Sarrus", "", "\n".join(pasos_s)))
     if det == 0:
@@ -981,8 +964,7 @@ def r_cramer(num, d):
     A = [f[:n] for f in aug]
     b = [f[n] for f in aug]
     s = _base(num, "cramer", objetivo="Resolver con la regla de Cramer: xᵢ = det(Aᵢ)/det(A).",
-              planteamiento="Sistema:\n" + sistema(aug) + f"\n\nA =\n{mat(A)}\n{vec(b, 'b')}",
-              abrir={"modulo": "cramer", "aug": aug})
+              planteamiento="Sistema:\n" + sistema(aug) + f"\n\nA =\n{mat(A)}\n{vec(b, 'b')}")
     sol, pasos, err = regla_de_cramer(A, b, n)
     detA, _ = determinante_cofactores(A)
     s.pasos.append(Paso("det(A)", "Si det(A) = 0, Cramer no aplica.", "   " + pasos[0]))
@@ -1008,8 +990,7 @@ def r_lu(num, d):
     A, b, L, U = d["A"], d["b"], d["L"], d["U"]
     n = len(A)
     s = _base(num, "lu", objetivo="Resolver Ax = b con la factorización dada: Ly = b y luego Ux = y.",
-              planteamiento=f"A =\n{mat(A)}\n{vec(b, 'b')}\nL =\n{mat(L)}\nU =\n{mat(U)}",
-              abrir={"modulo": "lu", "A": A, "b": b})
+              planteamiento=f"A =\n{mat(A)}\n{vec(b, 'b')}\nL =\n{mat(L)}\nU =\n{mat(U)}")
     LU, pLU, _ = multiplicar_matrices(L, U, n, n, n)
     s.pasos.append(Paso("Comprobación previa: L·U = A", "Si L·U no reproduce A, la factorización dada estaría mal.",
                         "\n".join(pLU) + "\n" + mat(LU) + f"\n   L·U = A  {OK if LU == A else NO}"))
@@ -1045,13 +1026,11 @@ def r_posicional(num, d):
             detalle = (f"   ({numero})₂ = {r['polinomica'].replace('^', '^')}\n"
                        f"            = {r['valores']}")
             s.respuesta.append(f"{et}) ({numero})₂ = ({valor})₁₀")
-            s.abrir = {"modulo": "posicional", "numero": "0b" + numero}
             ok = int(numero, 2) == valor
         else:
             r = descomponer_base10(int(numero))
             detalle = f"   ({numero})₁₀ = {r['polinomica']}\n            = {r['valores']} = {numero}"
             s.respuesta.append(f"{et}) ({numero})₁₀ = {r['valores']} = {numero}   ·   en binario: ({bin(int(numero))[2:]})₂")
-            s.abrir = {"modulo": "posicional", "numero": numero}
             ok = True
         s.pasos.append(Paso(f"{et}) Base {base}", "Cada cifra se multiplica por la base elevada a su posición "
                             "(la cifra de la derecha tiene posición 0) y se suman.", detalle))
@@ -1066,8 +1045,7 @@ def r_propagacion(num, d):
     x, dx = d["x"], d["dx"]
     fx = x ** 3
     s = _base(num, "propagacion", objetivo="Estimar el error en f(x) causado por el error Δx en x.",
-              planteamiento=f"f(x) = x³,  x = {x},  Δx = {dx}",
-              abrir={"modulo": "propagacion", "f": d["f"], "x": x, "dx": dx})
+              planteamiento=f"f(x) = x³,  x = {x},  Δx = {dx}")
     s.pasos = [Paso("Derivada", "La sensibilidad de f ante cambios en x la mide f′(x).",
                     f"   f′(x) = {r['derivada_str'].replace('**', '^')}   →   f′({x}) = {r['f_prime']:.6f}"),
                Paso("Error propagado (primer orden)", "Δf ≈ |f′(x)|·Δx.",
@@ -1095,7 +1073,6 @@ def r_error_verdadero(num, d):
     peor = max(errores, key=lambda t: t[1])
     s.respuesta.append(f"Ambas tienen el mismo error absoluto (1 cm), pero el error es más grave en el {peor[0].lower()} "
                        f"(εₜ = {peor[1]:.4f} %): relativamente es mucho mayor.")
-    s.abrir = {"modulo": "errores", "xv": d["mediciones"][1][1], "xa": d["mediciones"][1][2]}
     return s
 
 
@@ -1123,8 +1100,7 @@ def r_biseccion(num, d):
     r = metodo_biseccion(d["f"], d["a"], d["b"], d["es"], d["max_iter"], "porcentual")
     f = d["f"].replace("**", "^")
     s = _base(num, "biseccion", objetivo="Aproximar la raíz con Bisección y criterio εa < εs.",
-              planteamiento=f"f(x) = {f},  [xl, xu] = [{d['a']}, {d['b']}],  εs = {d['es']} %,  máx. {d['max_iter']} iteraciones",
-              abrir={"modulo": "biseccion", "f": d["f"], "a": d["a"], "b": d["b"], "es": d["es"], "max_iter": d["max_iter"]})
+              planteamiento=f"f(x) = {f},  [xl, xu] = [{d['a']}, {d['b']}],  εs = {d['es']} %,  máx. {d['max_iter']} iteraciones")
     if not r["tabla"]:
         s.respuesta = [r["mensaje"]]
         return s
@@ -1166,8 +1142,7 @@ def r_newton(num, d):
     r = resolver(d["f"], d["x0"], d["es"], maximo)
     s = _base(num, "newton", objetivo="Aproximar la raíz con Newton-Raphson (εa < εs).",
               planteamiento=f"f(x) = {d['f'].replace('**', '^')},  x₀ = {d['x0']},  εs = {d['es']} %"
-                            + (f",  {maximo} iteraciones" if d.get("fijas") else ""),
-              abrir={"modulo": "newton", "f": d["f"].replace("**", "^"), "x0": d["x0"], "es": d["es"], "max_iter": maximo})
+                            + (f",  {maximo} iteraciones" if d.get("fijas") else ""))
     s.pasos.append(Paso("Derivada", "Newton necesita f′(x) para trazar la tangente.",
                         f"   f′(x) = {str(r.derivada).replace('**', '^')}\n   xᵢ₊₁ = xᵢ − f(xᵢ)/f′(xᵢ)"))
     filas = [f"   {'i':>2} │ {'xᵢ':>10} │ {'f(xᵢ)':>11} │ {'f′(xᵢ)':>11} │ {'xᵢ₊₁':>10} │ {'|xᵢ₊₁−xᵢ|':>11} │ {'εa (%)':>10}",
@@ -1205,9 +1180,7 @@ def r_iterativo(num, d):
     metodo = d["metodo"]
     s = _base(num, "iterativo", objetivo=f"Resolver con {metodo} desde x⁽⁰⁾ = 0 hasta que todas las variables "
                                          f"cumplan εa < εs = {d['es']} %.",
-              planteamiento="Sistema:\n" + sistema([list(d["A"][i]) + [d["b"][i]] for i in range(n)], nombres),
-              abrir={"modulo": "iterativos", "A": d["A"], "b": d["b"], "es": d["es"],
-                     "metodo": 2 if metodo == "Gauss-Seidel" else 1})
+              planteamiento="Sistema:\n" + sistema([list(d["A"][i]) + [d["b"][i]] for i in range(n)], nombres))
     dom = []
     estricta = True
     for i in range(n):
@@ -1266,8 +1239,10 @@ def resolver(numero: int) -> Solucion:
     """Resuelve el numeral de la guía y devuelve la solución explicada."""
     ej = ejercicio(numero)
     try:
-        return RESOLUTORES[ej["resolutor"]](numero, ej["datos"])
+        s = RESOLUTORES[ej["resolutor"]](numero, ej["datos"])
     except Exception as exc:  # Nunca debe cerrar la app en plena defensa
         s = _base(numero, ej["resolutor"])
         s.error = f"No se pudo resolver automáticamente: {exc}"
-        return s
+    s.cargas = cargas(numero)
+    s.abrir = s.cargas[0] if s.cargas else None
+    return s
