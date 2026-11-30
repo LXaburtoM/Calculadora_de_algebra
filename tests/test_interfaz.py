@@ -107,7 +107,7 @@ class TestInterfaz(unittest.TestCase):
 
     def test_newton_desde_el_menu(self):
         n = self.w.newton_widget
-        self.w.items_menu[-1].click()
+        self.w.items_menu[self.w.modulos.index(n)].click()
         self.assertIs(self.w.stack.currentWidget(), n)
         casos = [
             ("x^2 - 2", "1", 30, "Convergencia alcanzada", 4),

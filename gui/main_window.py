@@ -24,11 +24,13 @@ from gui.modules.verificador_widget import VerificadorWidget
 from gui.modules.metodos_numericos_widget import MetodosNumericosWidget
 from gui.modules.iterativos_widget import IterativosWidget
 from gui.modules.newton_widget import NewtonWidget
+from gui.modules.guia_widget import GuiaWidget, SelectorGuia
 from core.newton import CRITERIO
 from gui.styles import construir_estilo, colores_enfasis, TEMAS, ENFASIS
 from gui.componentes import BotonIcono, icono, icono_estados
 from gui.entrada import TablaMatriz
 from gui import sonido
+from gui.fuentes import fuente_mono
 from gui.animaciones import (
     animar as animar_propiedad, curva_resorte, curva_entrada_salida, RAPIDA, NORMAL, PANEL
 )
@@ -48,6 +50,7 @@ MODULOS = [
     ("mod_metodos_numericos", "Métodos Numéricos", "Bisección, Gráfica, Errores"),
     ("mod_iterativos", "Métodos Iterativos", "Jacobi y Gauss-Seidel"),
     ("mod_newton", "Newton-Raphson", "Raíces de funciones"),
+    ("mod_guia", "Guía del Examen", "131 ejercicios · ruleta"),
 ]
 
 TEOREMAS = [
@@ -130,7 +133,23 @@ TEOREMAS = [
     ),
     "Newton-Raphson\n\nxᵢ₊₁ = xᵢ − f(xᵢ) / f′(xᵢ)\n\n" + CRITERIO
     + "\n\nEl proceso se detiene si |f′(xᵢ)| ≤ 10⁻¹² o si se agotan las iteraciones.",
+    (
+        "Guía del Examen Final (III Corte)\n\n"
+        "• Los 131 numerales de la guía están precargados. Elige uno en la lista, búscalo por número o tema, "
+        "o gira la ruleta (Ctrl+Enter) como en la defensa.\n"
+        "• Cada solución se calcula en vivo con los módulos de la calculadora y se explica: qué piden, "
+        "idea clave, planteamiento, paso a paso con el «por qué», verificación y respuesta.\n"
+        "• «Abrir en su módulo» carga los datos en el módulo correspondiente y lo calcula ahí.\n"
+        "• «Modo práctica» oculta la solución para que intentes resolverlo primero.\n"
+        "• El cronómetro marca 5 min por ejercicio y 10 min por problema.\n\n"
+        "Criterio de paro de la guía en métodos numéricos: εa = |(nuevo − anterior)/nuevo|·100 % < εs."
+    ),
 ]
+
+
+def _atajo(indice):
+    """Atajo de teclado del módulo: Ctrl+1 … Ctrl+9 y Ctrl+G para la Guía del Examen."""
+    return f"Ctrl+{indice + 1}" if indice < 9 else "Ctrl+G"
 
 
 class Scrim(QWidget):
@@ -155,7 +174,7 @@ class ItemModulo(QPushButton):
         self.setObjectName("NavItem")
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip(f"Ctrl+{indice + 1}")
+        self.setToolTip(_atajo(indice))
         self.setMinimumHeight(54)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(12, 8, 12, 8)
@@ -237,10 +256,13 @@ class MainWindow(QMainWindow):
         self.metodos_numericos_widget = MetodosNumericosWidget()
         self.iterativos_widget = IterativosWidget()
         self.newton_widget = NewtonWidget()
+        self.guia_widget = GuiaWidget()
+        self.guia_widget.abrir_en_modulo.connect(self.abrir_desde_guia)
         self.modulos = [
             self.ecuaciones_widget, self.transformaciones_widget, self.operaciones_widget,
             self.determinantes_widget, self.lu_widget, self.verificador_widget,
             self.metodos_numericos_widget, self.iterativos_widget, self.newton_widget,
+            self.guia_widget,
         ]
 
         main_layout.addWidget(self._crear_riel())
@@ -283,7 +305,7 @@ class MainWindow(QMainWindow):
             b.setProperty("nombre_icono", ico)
             b.setIconSize(QSize(22, 22))
             b.setCheckable(True)
-            b.setToolTip(f"{titulo}  ·  {sub}  (Ctrl+{i + 1})")
+            b.setToolTip(f"{titulo}  ·  {sub}  ({_atajo(i)})")
             b.setAccessibleName(titulo)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setFixedSize(ANCHO_RIEL - 16, ANCHO_RIEL - 16)
@@ -370,6 +392,19 @@ class MainWindow(QMainWindow):
             if izq:
                 lay.addWidget(izq)
 
+        # «Guía del examen»: en cada módulo, los numerales de la guía que se resuelven ahí
+        claves = {self.ecuaciones_widget: "sistemas", self.determinantes_widget: "determinantes",
+                  self.operaciones_widget: "operaciones", self.lu_widget: "lu",
+                  self.metodos_numericos_widget: "numericos", self.iterativos_widget: "iterativos",
+                  self.newton_widget: "newton"}
+        self.selectores_guia = []
+        for w in self.modulos:
+            selector = SelectorGuia(claves[w]) if w in claves else None
+            if selector:
+                selector.elegido.connect(self.abrir_desde_guia)
+                lay.addWidget(selector)
+            self.selectores_guia.append(selector)
+
         lay.addStretch()
 
         self.btn_teoremas = BotonIcono("ayuda", "Teoremas clave del módulo")
@@ -452,8 +487,10 @@ class MainWindow(QMainWindow):
         return sheet
 
     def _crear_atajos(self):
-        for i in range(len(self.modulos)):
+        for i in range(min(9, len(self.modulos))):
             QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, activated=lambda k=i: self.activar_modulo(k))
+        # La Guía del Examen (décimo módulo) usa Ctrl+G
+        QShortcut(QKeySequence("Ctrl+G"), self, activated=lambda: self.activar_modulo(self.modulos.index(self.guia_widget)))
         QShortcut(QKeySequence("Ctrl+M"), self, activated=self.abrir_menu)
         QShortcut(QKeySequence("Ctrl+Return"), self, activated=self._accion_principal)
         QShortcut(QKeySequence("Ctrl+Enter"), self, activated=self._accion_principal)
@@ -471,11 +508,59 @@ class MainWindow(QMainWindow):
             item.marcar(i == idx)
         for i, b in enumerate(self.items_riel):
             b.setChecked(i == idx)
-        for i, (izq, der) in enumerate(zip(self.barras_izq, self.barras_der)):
-            for w in (izq, der):
+        for i, (izq, der, guia) in enumerate(zip(self.barras_izq, self.barras_der, self.selectores_guia)):
+            for w in (izq, der, guia):
                 if w:
                     w.setVisible(i == idx)
         self.txt_teoremas.setPlainText(TEOREMAS[idx])
+
+    def abrir_desde_guia(self, datos):
+        """Carga un ejercicio de la Guía del Examen en su módulo y lo calcula ahí."""
+        modulo = datos.get("modulo")
+        destinos = {
+            "sistemas": (self.ecuaciones_widget, lambda w: w.cargar_matriz_aumentada(datos["aug"])),
+            "forma": (self.ecuaciones_widget, lambda w: w.cargar_matriz_aumentada(datos["aug"])),
+            "vectores": (self.operaciones_widget, lambda w: w.cargar_vectores(
+                datos["v1"], datos.get("v2"), datos.get("op", 0), datos.get("c"))),
+            "det": (self.determinantes_widget, lambda w: w.cargar_determinante(datos["A"], datos.get("metodo", "reduccion"))),
+            "cramer": (self.determinantes_widget, lambda w: w.cargar_cramer(datos["aug"])),
+            "lu": (self.lu_widget, lambda w: w.cargar(datos["A"], datos["b"])),
+            "matrices": (self.operaciones_widget,
+                         lambda w: w.cargar_matrices(datos["op"], datos["A"], datos.get("B"), datos.get("c"))),
+            "inversa": (self.operaciones_widget,
+                        lambda w: w.cargar_matrices(5 if datos.get("metodo") == "gauss" else 6, datos["A"])),
+            "comb_lineal": (self.operaciones_widget, lambda w: w.cargar_comb_lineal(datos["columnas"], datos["b"])),
+            "independencia": (self.operaciones_widget, lambda w: w.cargar_independencia(datos["vectores"])),
+            "biseccion": (self.metodos_numericos_widget, lambda w: w.cargar_biseccion(
+                datos["f"], datos["a"], datos["b"], datos["es"], datos["max_iter"], "porcentual")),
+            "posicional": (self.metodos_numericos_widget, lambda w: w.cargar_posicional(datos["valor"])),
+            "errores": (self.metodos_numericos_widget, lambda w: w.cargar_errores(datos["xv"], datos["xa"])),
+            "propagacion": (self.metodos_numericos_widget,
+                            lambda w: w.cargar_propagacion(datos["f"], datos["x"], datos["dx"])),
+            "iterativos": (self.iterativos_widget, lambda w: w.cargar_sistema(
+                datos["A"], datos["b"], datos["es"], "porcentual", metodo=datos.get("metodo", 0))),
+            "newton": (self.newton_widget, lambda w: w.cargar(datos["f"], datos["x0"], datos["es"],
+                                                              datos.get("max_iter", 50))),
+        }
+        if modulo not in destinos:
+            return
+        widget, cargar = destinos[modulo]
+        cargar(widget)
+        indice = self.modulos.index(widget)
+        # El selector «Guía del examen» del módulo muestra qué numeral está cargado
+        selector = self.selectores_guia[indice]
+        if selector is not None:
+            for i in range(1, selector.count()):
+                dato = selector.itemData(i)
+                if dato["numero"] == datos.get("numero") and dato["etiqueta"] == datos.get("etiqueta"):
+                    selector.setCurrentIndex(i)
+                    break
+        self.activar_modulo(indice)
+        if modulo == "forma":
+            # ¿Está la matriz en forma escalonada? (botón «¿Escalonada?» del módulo)
+            widget.analizar_forma_actual()
+        elif hasattr(widget, "accion_principal"):
+            widget.accion_principal()
 
     def _cambiar_sonido(self, activo):
         sonido.activar(activo)
@@ -575,7 +660,7 @@ class MainWindow(QMainWindow):
         paleta = dict(TEMAS[tema], on_red="#FFFFFF")
         if self.enfasis:
             paleta.update(colores_enfasis(self.enfasis))
-        mono = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
+        mono = fuente_mono().family()
         sans = QApplication.font().family()
         # Las imágenes que usa la hoja de estilo se dibujan en el color del tema
         rutas = {}

@@ -37,3 +37,27 @@ def aplicar_fuente(app):
     fuente.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
     app.setFont(fuente)
     return FAMILIA
+
+
+# Fuentes de ancho fijo conocidas, en orden de preferencia (macOS, Windows, Linux)
+_MONO_CANDIDATAS = ["Menlo", "SF Mono", "Consolas", "Cascadia Mono", "DejaVu Sans Mono",
+                    "Liberation Mono", "Courier New"]
+
+
+def fuente_mono(tamano=None):
+    """Fuente de ancho fijo real para tablas alineadas.
+
+    La «fuente fija del sistema» a veces no existe (p. ej. «monospace» en algunos entornos)
+    y Qt la reemplaza por una proporcional; aquí se verifica y se usa una alternativa instalada.
+    """
+    from PyQt6.QtGui import QFontInfo
+    fuente = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+    if not QFontInfo(fuente).fixedPitch():
+        instaladas = set(QFontDatabase.families())
+        for familia in _MONO_CANDIDATAS:
+            if familia in instaladas:
+                fuente = QFont(familia)
+                break
+    if tamano:
+        fuente.setPointSize(tamano)
+    return fuente

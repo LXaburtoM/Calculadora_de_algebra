@@ -65,7 +65,14 @@ Calculadora_Algebra_Lineal_Grupo/
 │   ├── operaciones_matriciales.py          # Suma, producto, transpuesta, combinación lineal
 │   ├── validadores.py                       # Validaciones matriciales
 │   ├── metodos_numericos.py                 # Motor matemático del Módulo 7 (Programa 7)
-│   └── metodos_iterativos.py                # Motor matemático del Módulo 8: Jacobi y Gauss-Seidel (Programa 8)
+│   ├── metodos_iterativos.py                # Motor matemático del Módulo 8: Jacobi y Gauss-Seidel (Programa 8)
+│   ├── newton.py                            # Motor de Newton-Raphson (Programa 9)
+│   └── guia/                                # Guía del Examen Final (III Corte)
+│       ├── banco.py                         # Los 131 numerales con sus datos (sin respuestas escritas)
+│       ├── resolutor.py                     # Resuelve cada numeral EN VIVO con los módulos y lo explica
+│       ├── extras.py                        # Parámetro h, balanceo químico, Leontief, Maclaurin
+│       ├── teoria.py                        # Idea clave y preguntas típicas de la defensa por tema
+│       └── formato.py                       # Lectura y presentación de matrices con Fraction
 ├── gui/
 │   ├── main_window.py                       # Menú lateral y orquestador de módulos
 │   ├── componentes.py                       # Iconos vectoriales y controles interactivos
@@ -79,11 +86,25 @@ Calculadora_Algebra_Lineal_Grupo/
 │       ├── lu_widget.py                     # Módulo 5: Factorización LU
 │       ├── verificador_widget.py            # Módulo 6: Verificador de Propiedades
 │       ├── metodos_numericos_widget.py      # Módulo 7: Métodos Numéricos (Programa 7)
-│       └── iterativos_widget.py             # Módulo 8: Métodos Iterativos (Programa 8)
+│       ├── iterativos_widget.py             # Módulo 8: Métodos Iterativos (Programa 8)
+│       ├── newton_widget.py                 # Módulo 9: Newton-Raphson (Programa 9)
+│       └── guia_widget.py                   # Módulo 10: Guía del Examen (ruleta, cronómetro, «Abrir en su módulo»)
 └── tests/
     ├── test_core.py                         # Pruebas unitarias de algoritmos
-    └── test_interfaz.py                     # Pruebas de integración de la GUI
+    ├── test_interfaz.py                     # Pruebas de integración de la GUI
+    └── test_guia.py                         # Los 131 numerales de la guía y su integración con la GUI
 ```
+
+---
+
+## 🎲 Guía del Examen Final (Módulo 10, Ctrl+G)
+
+- Los 131 numerales de la guía del III Corte están en `core/guia/banco.py`. Las respuestas no están escritas:
+  `core/guia/resolutor.py` las calcula con los mismos módulos de la calculadora y arma la explicación
+  (qué piden, idea clave, planteamiento, paso a paso con el «por qué», verificación, respuesta y preguntas del docente).
+- «Abrir en su módulo» carga los datos en el módulo correspondiente y lo calcula ahí.
+- Criterio de paro de la guía: εa = |(nuevo − anterior)/nuevo|·100 % < εs. Bisección, Newton-Raphson y
+  Jacobi/Gauss-Seidel lo usan por defecto; el criterio absoluto anterior sigue disponible en un selector.
 
 ---
 

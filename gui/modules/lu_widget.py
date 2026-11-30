@@ -173,6 +173,18 @@ class LUWidget(QWidget):
                 self.tabla.item(i, j).setText(valor)
             self.tabla.item(i, n).setText(b[i])
 
+    def cargar(self, A, b):
+        """Carga A y b (desde la Guía del Examen)."""
+        self._cargando_ejemplo = True
+        self.spin_m.setValue(len(A))
+        self.spin_n.setValue(len(A[0]))
+        self._actualizar_tablas()
+        self._cargando_ejemplo = False
+        self.combo_ejemplos.setCurrentIndex(0)
+        self._llenar([[formato_numero(x, True) for x in fila] for fila in A],
+                     [formato_numero(x, True) for x in b])
+        self._limpiar_consola()
+
     def _cargar_ejemplo_defecto(self):
         """Carga una matriz estándar por defecto."""
         _, A, b = EJEMPLOS[0]

@@ -25,12 +25,12 @@ class NewtonWidget(QWidget):
         self.funcion = QLineEdit("x^2 - 2")
         self.funcion.setMaxLength(240)
         self.inicial = QLineEdit("1")
-        self.tolerancia = QLineEdit("0.001")
+        self.tolerancia = QLineEdit("0.01")
         self.maximo = QSpinBox()
         self.maximo.setRange(1, 1000)
         self.maximo.setValue(30)
         for titulo, campo in (("f(x)", self.funcion), ("Valor inicial x₀", self.inicial),
-                              ("Tolerancia", self.tolerancia), ("Máx. iteraciones", self.maximo)):
+                              ("Tolerancia εs (%)", self.tolerancia), ("Máx. iteraciones", self.maximo)):
             formulario.addRow(titulo, campo)
         datos.lay.addLayout(formulario)
         criterio = QLabel(CRITERIO)
@@ -73,6 +73,13 @@ class NewtonWidget(QWidget):
     def barra_contexto(self):
         return None, self.boton
 
+    def cargar(self, funcion: str, inicial: float, tolerancia: float, maximo: int = 50):
+        """Carga los datos de un ejercicio de la Guía del Examen."""
+        self.funcion.setText(funcion)
+        self.inicial.setText(f"{inicial:g}")
+        self.tolerancia.setText(f"{tolerancia:g}")
+        self.maximo.setValue(maximo)
+
     def limpiar(self):
         self.resultado = None
         self.tabla.setRowCount(0)
@@ -97,14 +104,28 @@ class NewtonWidget(QWidget):
         self.tabla.setRowCount(len(r.tabla))
         for fila, valores in enumerate(r.tabla.itertuples(index=False, name=None)):
             for col, valor in enumerate(valores):
-                texto = f"{valor:.7g}" if isinstance(valor, float) else str(valor)
-                self.tabla.setItem(fila, col, QTableWidgetItem(texto))
+                if isinstance(valor, float):
+                    # 6 decimales, como pide la guía; εa no definido si xᵢ₊₁ = 0
+                    texto = "No definido" if not np.isfinite(valor) else f"{valor:.6f}"
+                else:
+                    texto = str(valor)
+                item = QTableWidgetItem(texto)
+                if r.iteracion_tolerancia == valores[0]:
+                    item.setToolTip("En esta iteración se cumple la tolerancia")
+                    fuente = item.font()
+                    fuente.setBold(True)
+                    item.setFont(fuente)
+                self.tabla.setItem(fila, col, item)
         self.tabla.resizeColumnsToContents()
-        error = "sin paso" if r.tabla.empty else f"{r.tabla.iloc[-1]['Error']:.5g} {r.tabla.iloc[-1]['Unidad']}"
+        if r.tabla.empty:
+            error = "sin paso"
+        else:
+            ea = r.tabla.iloc[-1]["εa (%)"]
+            error = f"εa = {ea:.6f} %" if np.isfinite(ea) else f"|Δx| = {r.tabla.iloc[-1]['|xᵢ₊₁ − xᵢ|']:.6g}"
         residuo = f"{r.residuo:.5g}" if np.isfinite(r.residuo) else "indefinido"
         self.resumen.setText(
             f"{r.estado}\nf(x) = {r.funcion}     f′(x) = {r.derivada}\n"
-            f"Aproximación: {r.x:.8g}    ·    Iteraciones: {len(r.tabla)}\n"
+            f"Aproximación: {r.x:.6f}    ·    Iteraciones: {len(r.tabla)}\n"
             f"Error: {error}    ·    Residuo: {residuo}"
         )
         self.dibujar()

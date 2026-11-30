@@ -9,9 +9,10 @@ import sympy as sp
 from core.parser import LOCAL_MATH_DICT
 
 X = sp.Symbol("x", real=True)
-COLUMNAS = ["i", "xᵢ", "f(xᵢ)", "f′(xᵢ)", "xᵢ₊₁", "Error", "Unidad"]
-CRITERIO = ("Parada por valor de función cero o por error y residuo dentro de la "
-            "tolerancia. El error es porcentual, salvo al llegar a x = 0, donde es absoluto.")
+COLUMNAS = ["i", "xᵢ", "f(xᵢ)", "f′(xᵢ)", "xᵢ₊₁", "|xᵢ₊₁ − xᵢ|", "εa (%)"]
+CRITERIO = ("Criterio de la guía: se detiene cuando εa = |(xᵢ₊₁ − xᵢ) / xᵢ₊₁| · 100 % < εs "
+            "(tolerancia en %), o si f(xᵢ₊₁) = 0. Si xᵢ₊₁ = 0, εa no está definido y se usa "
+            "el error absoluto |xᵢ₊₁ − xᵢ|.")
 
 
 def interpretar(texto):
@@ -51,6 +52,7 @@ class Resultado:
     estado: str
     x: float
     residuo: float
+    iteracion_tolerancia: int | None = None
 
 
 def valor_real(evaluar, punto):
@@ -83,7 +85,8 @@ def resolver(texto, inicial, tolerancia, maximo):
     x = float(inicial)
     fx = valor_real(evaluar, x)
     filas = []
-    estado = "Máximo de iteraciones alcanzado sin convergencia."
+    estado = "Máximo de iteraciones alcanzado sin cumplir εa < εs."
+    cumplio = None
     if not np.isfinite(fx):
         estado = "La función no tiene un valor real finito en x₀."
     elif fx == 0:
@@ -102,18 +105,20 @@ def resolver(texto, inicial, tolerancia, maximo):
                 estado = "La siguiente aproximación no es finita."
                 break
             paso = abs(siguiente - x)
-            error = abs((siguiente - x) / siguiente) * 100 if siguiente else paso
-            if not np.isfinite(error):
-                estado = "El error calculado no es finito."
-                break
-            filas.append((i, x, fx, df, siguiente, error, "%" if siguiente else "abs."))
+            # εa (%) solo está definido si xᵢ₊₁ ≠ 0
+            error = abs((siguiente - x) / siguiente) * 100 if siguiente else np.nan
+            filas.append((i, x, fx, df, siguiente, paso, error))
             x = siguiente
             fx = valor_real(evaluar, x)
             if not np.isfinite(fx):
                 estado = "La función salió del dominio real finito."
                 break
-            if fx == 0 or (error <= tolerancia and abs(fx) <= tolerancia):
-                estado = "Convergencia alcanzada."
+            criterio = error < tolerancia if np.isfinite(error) else paso < tolerancia
+            if fx == 0 or criterio:
+                cumplio = i
+                estado = (f"Convergencia alcanzada en la iteración {i}: "
+                          + (f"εa = {error:.6f} % < εs = {tolerancia:g} %." if np.isfinite(error)
+                             else "f(x) = 0 o |xᵢ₊₁ − xᵢ| < tolerancia."))
                 break
     return Resultado(funcion, derivada, evaluar, pd.DataFrame(filas, columns=COLUMNAS),
-                     estado, x, abs(fx))
+                     estado, x, abs(fx), cumplio)

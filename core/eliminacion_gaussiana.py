@@ -238,7 +238,7 @@ def resolver_por_gauss(A_aug, m, n, modo_fraccion=True):
                     desp_str = f"  {nombre_var(col)} = {formato_numero(b_val, modo_fraccion)} ÷ {formato_numero(coef_piv, modo_fraccion)}"
                     
                 pasos_sustitucion.append(desp_str)
-                pasos_sustitucion.append(f"  ðŸ‘‰ {nombre_var(col)} = {formato_numero(sol[col], modo_fraccion)}  (Decimal: {float(sol[col]):.4f})\n")
+                pasos_sustitucion.append(f"  → {nombre_var(col)} = {formato_numero(sol[col], modo_fraccion)}  (Decimal: {float(sol[col]):.4f})\n")
                 
             solucion = sol
             

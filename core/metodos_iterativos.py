@@ -27,6 +27,8 @@ class IteracionRegistro:
     x: np.ndarray
     error: float
     residuo: float
+    # εa (%) de cada variable: |(x_i^(k) - x_i^(k-1)) / x_i^(k)| · 100 (criterio de la guía)
+    errores_pct: np.ndarray | None = None
 
     def a_diccionario(self, nombres_var: list[str] | None = None) -> dict[str, Any]:
         n = len(self.x)
@@ -35,6 +37,9 @@ class IteracionRegistro:
         d: dict[str, Any] = {"Iteración": self.k}
         for nombre, val in zip(nombres_var, self.x):
             d[nombre] = float(val)
+        if self.errores_pct is not None:
+            for nombre, ea in zip(nombres_var, self.errores_pct):
+                d[f"εa {nombre} (%)"] = float(ea) if not math.isnan(ea) else None
         d["Error (||Δx||_∞)"] = float(self.error) if not math.isnan(self.error) else None
         d["Residuo (||Ax-b||_∞)"] = float(self.residuo)
         return d
@@ -57,6 +62,7 @@ class ResultadoMetodoIterativo:
     matriz_iteracion: np.ndarray | None = None
     tolerancia_usada: float = 1e-4
     max_iter_usado: int = 100
+    criterio: str = "absoluto"
 
     def a_dataframe(self, nombres_var: list[str] | None = None) -> pd.DataFrame:
         """Genera un DataFrame de Pandas con la tabla completa de iteraciones."""
@@ -65,6 +71,28 @@ class ResultadoMetodoIterativo:
         filas = [reg.a_diccionario(nombres_var) for reg in self.historial]
         df = pd.DataFrame(filas)
         return df
+
+
+CRITERIOS = ("absoluto", "porcentual")
+
+
+def errores_relativos_pct(x_nuevo: np.ndarray, x_anterior: np.ndarray) -> np.ndarray:
+    """εa (%) de cada variable: |(x_nuevo - x_anterior) / x_nuevo| · 100.
+
+    Si una variable vale exactamente 0, su error relativo no está definido (NaN)."""
+    errores = np.full(len(x_nuevo), np.nan)
+    for i, (nuevo, viejo) in enumerate(zip(x_nuevo, x_anterior)):
+        if nuevo != 0:
+            errores[i] = abs((nuevo - viejo) / nuevo) * 100.0
+    return errores
+
+
+def _cumple_criterio(criterio: str, error_abs: float, errores_pct: np.ndarray, tol: float) -> bool:
+    """Criterio absoluto: ||Δx||_∞ ≤ ε.  Criterio porcentual (guía): todas las εa (%) < εs."""
+    if criterio == "porcentual":
+        # Una variable con εa no definido (x_i = 0) no permite afirmar convergencia relativa
+        return bool(np.all(np.isfinite(errores_pct)) and np.all(errores_pct < tol))
+    return error_abs <= tol
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -386,7 +414,8 @@ def metodo_jacobi(
     b: np.ndarray,
     x0: np.ndarray | None = None,
     tol: float = 1e-4,
-    max_iter: int = 100
+    max_iter: int = 100,
+    criterio: str = "absoluto"
 ) -> ResultadoMetodoIterativo:
     """
     Método Iterativo de Jacobi para resolver Ax = b.
@@ -397,8 +426,10 @@ def metodo_jacobi(
 
         x_i^(k) = (1 / a_ii) · [ b_i - ∑_{j ≠ i} a_ij · x_j^(k-1) ]
 
-    Criterio de parada:
-        ||x^(k) - x^(k-1)||_∞ ≤ ε
+    Criterio de parada (parámetro `criterio`):
+        "absoluto":   ||x^(k) - x^(k-1)||_∞ ≤ ε
+        "porcentual": εa_i = |(x_i^(k) - x_i^(k-1)) / x_i^(k)| · 100 < εs para TODAS las variables
+                      (criterio de la guía del examen; ε se interpreta en %)
 
     Seguimiento de residuo:
         ||Ax^(k) - b||_∞
@@ -438,7 +469,7 @@ def metodo_jacobi(
     x_curr = np.zeros(n, dtype=np.float64)
     convergio = False
     estado = "MAX_ITER"
-    mensaje = f"Se alcanzó el número máximo de iteraciones ({max_iter}) sin satisfacer la tolerancia ε = {tol}."
+    mensaje = f"Se alcanzó el número máximo de iteraciones ({max_iter}) sin satisfacer la tolerancia ε = {tol}{' %' if criterio == 'porcentual' else ''}."
 
     for k in range(1, max_iter + 1):
         # ── CÁLCULO DE JACOBI: Exclusivamente x^(k-1) para todos los componentes ──
@@ -459,10 +490,12 @@ def metodo_jacobi(
 
         # Error entre iteraciones sucesivas: norma infinito ||x^(k) - x^(k-1)||_∞
         error_k = float(np.max(np.abs(x_curr - x_prev)))
+        errores_k = errores_relativos_pct(x_curr, x_prev)
         # Residuo: ||Ax^(k) - b||_∞
         residuo_k = float(np.max(np.abs(A_np @ x_curr - b_np)))
 
-        historial.append(IteracionRegistro(k=k, x=x_curr.copy(), error=error_k, residuo=residuo_k))
+        historial.append(IteracionRegistro(k=k, x=x_curr.copy(), error=error_k, residuo=residuo_k,
+                                           errores_pct=errores_k))
 
         # Detección preventiva de divergencia si el error explota
         if error_k > 1e12 or (k > 5 and error_k > 1e6 and error_k > historial[k-1].error * 2.0):
@@ -472,10 +505,15 @@ def metodo_jacobi(
             break
 
         # Criterio de parada
-        if error_k <= tol:
+        if _cumple_criterio(criterio, error_k, errores_k, tol):
             convergio = True
             estado = "CONVERGENCIA"
-            mensaje = f"✅ Convergencia alcanzada en {k} iteraciones con error {error_k:.6e} ≤ {tol}."
+            if criterio == "porcentual":
+                peor = float(np.nanmax(errores_k))
+                mensaje = (f"✅ Convergencia alcanzada en {k} iteraciones: todas las variables cumplen "
+                           f"εa < εs = {tol} % (mayor εa = {peor:.6f} %).")
+            else:
+                mensaje = f"✅ Convergencia alcanzada en {k} iteraciones con error {error_k:.6e} ≤ {tol}."
             x_prev = x_curr.copy()
             break
 
@@ -500,6 +538,7 @@ def metodo_jacobi(
         matriz_iteracion=T_j,
         tolerancia_usada=tol,
         max_iter_usado=max_iter,
+        criterio=criterio,
     )
 
 
@@ -512,7 +551,8 @@ def metodo_gauss_seidel(
     b: np.ndarray,
     x0: np.ndarray | None = None,
     tol: float = 1e-4,
-    max_iter: int = 100
+    max_iter: int = 100,
+    criterio: str = "absoluto"
 ) -> ResultadoMetodoIterativo:
     """
     Método Iterativo de Gauss-Seidel para resolver Ax = b.
@@ -524,8 +564,10 @@ def metodo_gauss_seidel(
 
         x_i^(k) = (1 / a_ii) · [ b_i - ∑_{j < i} a_ij · x_j^(k) - ∑_{j > i} a_ij · x_j^(k-1) ]
 
-    Criterio de parada:
-        ||x^(k) - x^(k-1)||_∞ ≤ ε
+    Criterio de parada (parámetro `criterio`):
+        "absoluto":   ||x^(k) - x^(k-1)||_∞ ≤ ε
+        "porcentual": εa_i = |(x_i^(k) - x_i^(k-1)) / x_i^(k)| · 100 < εs para TODAS las variables
+                      (criterio de la guía del examen; ε se interpreta en %)
 
     Seguimiento de residuo:
         ||Ax^(k) - b||_∞
@@ -566,7 +608,7 @@ def metodo_gauss_seidel(
     x_curr = x_prev.copy()
     convergio = False
     estado = "MAX_ITER"
-    mensaje = f"Se alcanzó el número máximo de iteraciones ({max_iter}) sin satisfacer la tolerancia ε = {tol}."
+    mensaje = f"Se alcanzó el número máximo de iteraciones ({max_iter}) sin satisfacer la tolerancia ε = {tol}{' %' if criterio == 'porcentual' else ''}."
 
     for k in range(1, max_iter + 1):
         x_viejo = x_curr.copy()
@@ -594,10 +636,12 @@ def metodo_gauss_seidel(
 
         # Error entre iteraciones: ||x^(k) - x^(k-1)||_∞
         error_k = float(np.max(np.abs(x_curr - x_viejo)))
+        errores_k = errores_relativos_pct(x_curr, x_viejo)
         # Residuo: ||Ax^(k) - b||_∞
         residuo_k = float(np.max(np.abs(A_np @ x_curr - b_np)))
 
-        historial.append(IteracionRegistro(k=k, x=x_curr.copy(), error=error_k, residuo=residuo_k))
+        historial.append(IteracionRegistro(k=k, x=x_curr.copy(), error=error_k, residuo=residuo_k,
+                                           errores_pct=errores_k))
 
         # Detección preventiva de divergencia si el error explota
         if error_k > 1e12 or (k > 5 and error_k > 1e6 and error_k > historial[k-1].error * 2.0):
@@ -606,10 +650,15 @@ def metodo_gauss_seidel(
             break
 
         # Criterio de parada
-        if error_k <= tol:
+        if _cumple_criterio(criterio, error_k, errores_k, tol):
             convergio = True
             estado = "CONVERGENCIA"
-            mensaje = f"✅ Convergencia alcanzada en {k} iteraciones con error {error_k:.6e} ≤ {tol}."
+            if criterio == "porcentual":
+                peor = float(np.nanmax(errores_k))
+                mensaje = (f"✅ Convergencia alcanzada en {k} iteraciones: todas las variables cumplen "
+                           f"εa < εs = {tol} % (mayor εa = {peor:.6f} %).")
+            else:
+                mensaje = f"✅ Convergencia alcanzada en {k} iteraciones con error {error_k:.6e} ≤ {tol}."
             break
 
     t1 = time.perf_counter()
@@ -631,6 +680,7 @@ def metodo_gauss_seidel(
         matriz_iteracion=T_gs,
         tolerancia_usada=tol,
         max_iter_usado=max_iter,
+        criterio=criterio,
     )
 
 

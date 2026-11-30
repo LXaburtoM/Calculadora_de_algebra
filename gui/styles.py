@@ -132,6 +132,30 @@ QTextBrowser#ModelInfo {
     font-family: "{sans}"; font-size: 13px;
 }
 
+/* ── Guía del Examen ────────────────────────────────────────── */
+QLabel#GuiaNumero {
+    background-color: {fill}; border-radius: 14px; padding: 6px 12px;
+    font-size: 34px; font-weight: 700; font-family: "{mono}";
+}
+QLabel#GuiaMeta { color: {muted}; font-size: 12px; }
+QLabel#GuiaFrase { color: {red}; font-weight: 600; }
+QLabel#GuiaEnunciado { font-size: 14px; padding-top: 4px; }
+QLabel#GuiaReloj {
+    font-family: "{mono}"; font-size: 22px; font-weight: 700; padding: 2px 10px;
+    background-color: {fill}; border-radius: 8px;
+}
+QLabel#GuiaReloj[estado="aviso"] { color: {warn}; }
+QLabel#GuiaReloj[estado="fin"] { color: {red}; }
+QTextBrowser#GuiaTexto {
+    background: transparent; border: none; font-family: "{sans}"; font-size: 14px; padding: 0 4px;
+}
+QListWidget#GuiaLista {
+    background: transparent; border: none; outline: 0; font-size: 13px;
+}
+QListWidget#GuiaLista::item { padding: 7px 8px; border-radius: 8px; }
+QListWidget#GuiaLista::item:hover { background-color: {fill}; }
+QListWidget#GuiaLista::item:selected { background-color: {fill_h}; color: {text}; font-weight: 600; }
+
 /* ── Teclado matemático ─────────────────────────────────────── */
 QPushButton#Key {
     background-color: {fill}; border-radius: 8px; padding: 0; font-size: 15px; font-weight: 500;

@@ -110,6 +110,11 @@ def _trazos(nombre):
         p.arcTo(QRectF(3, 3, 10, 10), 30, 280)
         p.moveTo(10.5, 6.0); p.lineTo(13.2, 4.2); p.lineTo(13.5, 8.0)
         p.moveTo(5.5, 9.0); p.lineTo(8.0, 7.5); p.lineTo(8.0, 10.5)
+    elif nombre == "mod_guia":
+        # Dado: la ruleta de la defensa
+        p.addRoundedRect(QRectF(2.5, 2.5, 11, 11), 2.6, 2.6)
+        for x, y in ((5.3, 5.3), (8, 8), (10.7, 10.7)):
+            p.moveTo(x, y); p.lineTo(x + 0.01, y)
     elif nombre == "check":
         p.moveTo(3.5, 8.5); p.lineTo(6.5, 11.5); p.lineTo(12.5, 4.5)
     elif nombre == "chevron":

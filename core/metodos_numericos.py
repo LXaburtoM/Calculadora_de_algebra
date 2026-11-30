@@ -187,7 +187,8 @@ def metodo_biseccion(
     a: float,
     b: float,
     tol: float = 1e-4,
-    max_iter: int = 100
+    max_iter: int = 100,
+    criterio: str = "cota"
 ) -> dict[str, Any]:
     """
     Implementación desde cero del Método de Bisección para hallar raíces de f(x) = 0
@@ -199,6 +200,9 @@ def metodo_biseccion(
     - b: Extremo superior del intervalo inicial
     - tol: Tolerancia absoluta de error E > 0 (por defecto 10^-4)
     - max_iter: Límite máximo de iteraciones Nmax >= 1 (por defecto 100)
+    - criterio: "cota"       → se detiene cuando Eb = (b − a)/2 ≤ E (Programa 7, tol absoluta)
+                "porcentual" → se detiene cuando εa = |(xr nuevo − xr anterior)/xr nuevo|·100 < εs
+                               (guía del examen final; tol se interpreta en %)
 
     Retorna un diccionario con:
     - exito: bool
@@ -208,7 +212,7 @@ def metodo_biseccion(
     - iteraciones_realizadas: int
     - n_teorico: int
     - advertencias: list[str]
-    - tabla: list[dict] con columnas k, a, b, xr, fa, fb, fr, Eb, Ea, eps_a
+    - tabla: list[dict] con columnas k, a, b, xr, fa, fb, fr, Eb, Ea, eps_a, eps_a_pct, signo
     - raiz_scipy: float | None
     - dif_scipy: float | None
     """
@@ -229,7 +233,9 @@ def metodo_biseccion(
         "max_iter": max_iter,
         "expr_str": expr_str,
         "discontinuidad": False,
-        "singularidades": []
+        "singularidades": [],
+        "criterio": criterio,
+        "eps_a_final": None
     }
 
     # 1. Validación de entradas básicas
@@ -239,6 +245,10 @@ def metodo_biseccion(
 
     if tol <= 0:
         resultado["mensaje"] = f"Tolerancia no positiva: La tolerancia absoluta E ({tol}) debe ser mayor que cero."
+        return resultado
+
+    if criterio not in ("cota", "porcentual"):
+        resultado["mensaje"] = f"Criterio de paro desconocido: {criterio!r}."
         return resultado
 
     if max_iter < 1:
@@ -317,15 +327,17 @@ def metodo_biseccion(
         )
 
     # 7. Cálculo del número teórico mínimo de iteraciones
-    # n_minimo = ceil(log2((b - a) / E))
+    # n_minimo = ceil(log2((b - a) / E)). Solo corresponde al criterio de cota absoluta;
+    # con el criterio porcentual de la guía (εa < εs) no aplica esta fórmula.
     ancho_inicial = b - a
+    porcentual = criterio == "porcentual"
     try:
-        n_teorico = math.ceil(math.log2(ancho_inicial / tol))
-        resultado["n_teorico"] = n_teorico
+        n_teorico = 0 if porcentual else math.ceil(math.log2(ancho_inicial / tol))
+        resultado["n_teorico"] = max(n_teorico, 0)
     except Exception:
         resultado["n_teorico"] = 0
 
-    if max_iter < resultado["n_teorico"]:
+    if not porcentual and max_iter < resultado["n_teorico"]:
         resultado["advertencias"].append(
             f"El máximo de iteraciones fijado ({max_iter}) es menor que el número teórico requerido "
             f"({resultado['n_teorico']}) para garantizar la cota de error E = {tol:.2e}."
@@ -349,12 +361,15 @@ def metodo_biseccion(
         if k == 1 or xr_prev is None:
             Ea: float | str = "—"
             eps_a: float | str = "—"
+            eps_a_pct: float | str = "—"
         else:
             Ea = abs(xr - xr_prev)
             if abs(xr) > 1e-15:
                 eps_a = Ea / abs(xr)
+                eps_a_pct = eps_a * 100.0
             else:
                 eps_a = "No definido"
+                eps_a_pct = "No definido"
 
         # Si se detecta indefinición matemática en xr
         if math.isnan(fr) or math.isinf(fr):
@@ -366,7 +381,8 @@ def metodo_biseccion(
             resultado["tabla"].append({
                 "k": k, "a": a_k, "b": b_k, "xr": xr,
                 "fa": fa_k, "fb": fb_k, "fr": fr,
-                "Eb": Eb, "Ea": Ea, "eps_a": eps_a
+                "Eb": Eb, "Ea": Ea, "eps_a": eps_a,
+                "eps_a_pct": eps_a_pct, "signo": "indef"
             })
             resultado["iteraciones_realizadas"] = k
             resultado["raiz"] = xr
@@ -384,7 +400,10 @@ def metodo_biseccion(
             "fr": fr,
             "Eb": Eb,
             "Ea": Ea,
-            "eps_a": eps_a
+            "eps_a": eps_a,
+            "eps_a_pct": eps_a_pct,
+            # Signo de f(xl)·f(xr): decide qué mitad se conserva
+            "signo": "−" if fa_k * fr < 0 else ("0" if fr == 0 else "+")
         })
 
         resultado["iteraciones_realizadas"] = k
@@ -396,8 +415,14 @@ def metodo_biseccion(
             raiz_exacta = True
             break
 
-        # Parada por tolerancia de semiancho
-        if Eb <= tol:
+        # Parada por tolerancia: cota del semiancho (Programa 7) o εa (%) < εs (guía)
+        if porcentual:
+            if isinstance(eps_a_pct, float):
+                resultado["eps_a_final"] = eps_a_pct
+                if eps_a_pct < tol:
+                    tolerancia_alcanzada = True
+                    break
+        elif Eb <= tol:
             tolerancia_alcanzada = True
             break
 
@@ -422,7 +447,8 @@ def metodo_biseccion(
         f_final is None
         or math.isnan(f_final)
         or math.isinf(f_final)
-        or (tolerancia_alcanzada and abs(f_final) > max(abs(fa), abs(fb)))
+        or (tolerancia_alcanzada and resultado["tabla"][-1]["Eb"] <= ancho_inicial / 1024
+            and abs(f_final) > max(abs(fa), abs(fb)))
     )
     if converge_a_asintota and not hay_discontinuidad and resultado["tabla"]:
         hay_discontinuidad = True
@@ -452,6 +478,12 @@ def metodo_biseccion(
             f"Se encontró una raíz exacta (f(xr) ≈ 0) en la iteración {resultado['iteraciones_realizadas']}: "
             f"x = {resultado['raiz']:.8f}."
         )
+    elif tolerancia_alcanzada and porcentual:
+        resultado["exito"] = True
+        resultado["mensaje"] = (
+            f"Tolerancia alcanzada en la iteración {resultado['iteraciones_realizadas']}: "
+            f"εa = {resultado['eps_a_final']:.6f} % < εs = {tol:g} %."
+        )
     elif tolerancia_alcanzada:
         resultado["exito"] = True
         resultado["mensaje"] = (
@@ -460,7 +492,14 @@ def metodo_biseccion(
         )
     else:
         resultado["exito"] = False
-        if resultado["tabla"]:
+        if resultado["tabla"] and porcentual:
+            ea_txt = (f"{resultado['eps_a_final']:.6f} %" if resultado["eps_a_final"] is not None
+                      else "no definido")
+            resultado["mensaje"] = (
+                f"Se completaron {resultado['iteraciones_realizadas']} iteraciones sin cumplir εa < εs: "
+                f"último εa = {ea_txt} ≥ εs = {tol:g} %. La raíz aproximada no satisface la tolerancia pedida."
+            )
+        elif resultado["tabla"]:
             ultima_cota = resultado["tabla"][-1]["Eb"]
             resultado["mensaje"] = (
                 f"Se detuvo en la iteración {resultado['iteraciones_realizadas']} sin garantizar la tolerancia solicitada. "
@@ -476,7 +515,8 @@ def metodo_biseccion(
         try:
             import scipy.optimize as opt
             # Utilizar bisect de SciPy
-            raiz_sp = opt.bisect(f, a, b, xtol=tol, maxiter=max_iter)
+            xtol = tol if not porcentual else max(abs(resultado["raiz"] or 1.0) * tol / 100.0, 1e-12)
+            raiz_sp = opt.bisect(f, a, b, xtol=xtol, maxiter=max(max_iter, 100))
             resultado["raiz_scipy"] = float(raiz_sp)
             if resultado["raiz"] is not None:
                 resultado["dif_scipy"] = abs(float(resultado["raiz"]) - float(raiz_sp))
