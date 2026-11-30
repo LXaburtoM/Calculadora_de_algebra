@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
     QApplication, QFileDialog
 )
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont, QColor
+from PyQt6.QtGui import QFont, QColor, QFontDatabase
 
 import matplotlib
 matplotlib.use("QtAgg")
@@ -29,6 +29,7 @@ from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 
+from gui.fuentes import fuente_mono
 from core.metodos_iterativos import (
     metodo_jacobi, metodo_gauss_seidel, analizar_diagonal_y_convergencia,
     evaluar_reordenamiento_filas, comparar_jacobi_y_seidel, CASOS_PRUEBA,
@@ -200,18 +201,31 @@ class IterativosWidget(QWidget):
         grid_params = QGridLayout()
         grid_params.setSpacing(8)
 
-        lbl_tol = QLabel("Tolerancia (ε):")
-        self.txt_tol = QLineEdit("0.0001")
-        self.txt_tol.setPlaceholderText("Ej: 0.0001 o 1e-4")
+        lbl_criterio = QLabel("Criterio de paro:")
+        self.combo_criterio = QComboBox()
+        self.combo_criterio.addItem("εa (%) de cada variable < εs  · guía del examen", "porcentual")
+        self.combo_criterio.addItem("||x⁽ᵏ⁾ − x⁽ᵏ⁻¹⁾||∞ ≤ ε  · error absoluto", "absoluto")
+        self.combo_criterio.setToolTip(
+            "Guía del examen: se detiene cuando TODAS las variables cumplen "
+            "εa = |(xᵢ nuevo − xᵢ anterior) / xᵢ nuevo| · 100 % < εs."
+        )
+        self.combo_criterio.currentIndexChanged.connect(self._al_cambiar_criterio)
+
+        self.lbl_tol = QLabel("Tolerancia εs (%):")
+        lbl_tol = self.lbl_tol
+        self.txt_tol = QLineEdit("5")
+        self.txt_tol.setPlaceholderText("Ej: 5 (%), 1 (%)")
 
         lbl_max = QLabel("Máximo de iteraciones:")
         self.txt_max_iter = QLineEdit("100")
         self.txt_max_iter.setPlaceholderText("Ej: 100")
 
-        grid_params.addWidget(lbl_tol, 0, 0)
-        grid_params.addWidget(self.txt_tol, 0, 1)
-        grid_params.addWidget(lbl_max, 1, 0)
-        grid_params.addWidget(self.txt_max_iter, 1, 1)
+        grid_params.addWidget(lbl_criterio, 0, 0)
+        grid_params.addWidget(self.combo_criterio, 0, 1)
+        grid_params.addWidget(lbl_tol, 1, 0)
+        grid_params.addWidget(self.txt_tol, 1, 1)
+        grid_params.addWidget(lbl_max, 2, 0)
+        grid_params.addWidget(self.txt_max_iter, 2, 1)
         tarjeta_params.lay.addLayout(grid_params)
         lay.addWidget(tarjeta_params)
 
@@ -245,6 +259,41 @@ class IterativosWidget(QWidget):
         lay.addStretch()
         return contenedor
 
+    def criterio_actual(self) -> str:
+        return self.combo_criterio.currentData() or "porcentual"
+
+    def _al_cambiar_criterio(self, _idx: int = 0):
+        if self.criterio_actual() == "porcentual":
+            self.lbl_tol.setText("Tolerancia εs (%):")
+            self.txt_tol.setPlaceholderText("Ej: 5 (%), 1 (%)")
+        else:
+            self.lbl_tol.setText("Tolerancia (ε):")
+            self.txt_tol.setPlaceholderText("Ej: 0.0001 o 1e-4")
+
+    def cargar_sistema(self, A, b, tol: float, criterio: str = "porcentual", x0=None,
+                       max_iter: int = 100, metodo: int = 0):
+        """Carga un sistema desde la Guía del Examen (A, b, εs, criterio y método)."""
+        n = len(b)
+        self.spin_n.setValue(n)
+        self._actualizar_tablas_dimension(n)
+        def _txt(valor):
+            # Decimales tal como los escribe la guía (−61.5 en vez de −123/2)
+            return f"{float(valor):g}"
+
+        for i in range(n):
+            for j in range(n):
+                self.tabla_ab.item(i, j).setText(_txt(A[i][j]))
+            self.tabla_ab.item(i, n).setText(_txt(b[i]))
+        x0 = x0 if x0 is not None else [0] * n
+        for j in range(n):
+            self.tabla_x0.item(0, j).setText(formato_numero(x0[j], True))
+        self.combo_criterio.setCurrentIndex(max(0, self.combo_criterio.findData(criterio)))
+        self.txt_tol.setText(f"{tol:g}")
+        self.txt_max_iter.setText(str(max_iter))
+        self.selector_metodo.seleccionar(metodo)
+        self.lbl_info_caso.setVisible(False)
+        self._limpiar_resultados()
+
     # ── Panel Derecho: Resultados, Tablas y Gráficas ──────────────────
 
     def _crear_panel_derecho(self) -> QWidget:
@@ -258,7 +307,7 @@ class IterativosWidget(QWidget):
         # Pestaña 1: Resumen & Comparación
         self.txt_comparacion = QTextEdit()
         self.txt_comparacion.setReadOnly(True)
-        self.txt_comparacion.setFont(QFont("Consolas", 10))
+        self.txt_comparacion.setFont(fuente_mono())
         EstadoVacio(self.txt_comparacion, "Configure el sistema y presione 'Calcular' para ver la comparación.")
         self.tabs.addTab(self.txt_comparacion, "Comparación")
 
@@ -277,7 +326,7 @@ class IterativosWidget(QWidget):
         # Pestaña 5: Fórmulas y Paso a Paso
         self.txt_pasos = QTextEdit()
         self.txt_pasos.setReadOnly(True)
-        self.txt_pasos.setFont(QFont("Consolas", 10))
+        self.txt_pasos.setFont(fuente_mono())
         EstadoVacio(self.txt_pasos, "Aquí se detallará el desarrollo analítico y las fórmulas de iteración.")
         self.tabs.addTab(self.txt_pasos, "Paso a Paso")
 
@@ -434,6 +483,8 @@ class IterativosWidget(QWidget):
             self.tabla_x0.item(0, j).setText(formato_numero(x0[j], True))
 
         # Llenar parámetros
+        # Los casos de prueba del Programa 8 usan tolerancia absoluta
+        self.combo_criterio.setCurrentIndex(self.combo_criterio.findData(caso.get("criterio", "absoluto")))
         self.txt_tol.setText(str(caso.get("tol", 1e-4)))
         self.txt_max_iter.setText(str(caso.get("max_iter", 100)))
 
@@ -616,25 +667,26 @@ class IterativosWidget(QWidget):
 
         # Ejecutar métodos según el selector
         modo = self.selector_metodo.indice()  # 0: Ambos, 1: Jacobi, 2: Gauss-Seidel
+        criterio = self.criterio_actual()
 
         res_j = None
         res_gs = None
 
         if modo in (0, 1):
-            res_j = metodo_jacobi(A, b, x0, tol, max_iter)
+            res_j = metodo_jacobi(A, b, x0, tol, max_iter, criterio)
             self._resultado_jacobi = res_j
 
         if modo in (0, 2):
-            res_gs = metodo_gauss_seidel(A, b, x0, tol, max_iter)
+            res_gs = metodo_gauss_seidel(A, b, x0, tol, max_iter, criterio)
             self._resultado_seidel = res_gs
 
         # Si el usuario eligió solo uno, computamos internamente el otro para poder
         # ofrecer la comparativa completa y la gráfica comparativa solicitada en el programa.
         if modo == 1:
-            res_gs = metodo_gauss_seidel(A, b, x0, tol, max_iter)
+            res_gs = metodo_gauss_seidel(A, b, x0, tol, max_iter, criterio)
             self._resultado_seidel = res_gs
         elif modo == 2:
-            res_j = metodo_jacobi(A, b, x0, tol, max_iter)
+            res_j = metodo_jacobi(A, b, x0, tol, max_iter, criterio)
             self._resultado_jacobi = res_j
 
         # Generar comparación y análisis
@@ -760,7 +812,11 @@ class IterativosWidget(QWidget):
             return
 
         n = len(res.historial[0].x)
-        encabezados = ["k"] + [_nombre_var(j) for j in range(n)] + ["||x⁽ᵏ⁾ - x⁽ᵏ⁻¹⁾||_∞", "||Ax⁽ᵏ⁾ - b||_∞"]
+        porcentual = res.criterio == "porcentual"
+        cols_ea = [f"εa {_nombre_var(j)} (%)" for j in range(n)] if porcentual else []
+        encabezados = (["k"] + [_nombre_var(j) for j in range(n)] + cols_ea
+                       + ["||x⁽ᵏ⁾ - x⁽ᵏ⁻¹⁾||_∞", "||Ax⁽ᵏ⁾ - b||_∞"])
+        desplazamiento = len(cols_ea)
         tabla.setColumnCount(len(encabezados))
         tabla.setHorizontalHeaderLabels(encabezados)
         tabla.setRowCount(len(res.historial))
@@ -777,6 +833,19 @@ class IterativosWidget(QWidget):
                 item_x.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 tabla.setItem(fila_idx, 1 + col_x, item_x)
 
+            # εa (%) por variable (criterio de la guía)
+            if porcentual:
+                for col_e in range(n):
+                    if reg.errores_pct is None:
+                        txt_ea = "—"
+                    elif math.isnan(reg.errores_pct[col_e]):
+                        txt_ea = "No definido"
+                    else:
+                        txt_ea = f"{reg.errores_pct[col_e]:.6f}"
+                    item_ea = QTableWidgetItem(txt_ea)
+                    item_ea.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                    tabla.setItem(fila_idx, 1 + n + col_e, item_ea)
+
             # Error
             if math.isnan(reg.error):
                 txt_err = "—"
@@ -784,12 +853,12 @@ class IterativosWidget(QWidget):
                 txt_err = f"{reg.error:.6e}"
             item_err = QTableWidgetItem(txt_err)
             item_err.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            tabla.setItem(fila_idx, 1 + n, item_err)
+            tabla.setItem(fila_idx, 1 + n + desplazamiento, item_err)
 
             # Residuo
             item_res = QTableWidgetItem(f"{reg.residuo:.6e}")
             item_res.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            tabla.setItem(fila_idx, 2 + n, item_res)
+            tabla.setItem(fila_idx, 2 + n + desplazamiento, item_res)
 
         tabla.resizeColumnsToContents()
 
@@ -838,11 +907,26 @@ class IterativosWidget(QWidget):
         ax = self.figura.add_subplot(111)
 
         datos_graficables = False
+        porcentual = any(r is not None and r.criterio == "porcentual" for r in (res_j, res_gs))
+
+        def _serie(res):
+            """(iteraciones, errores) a graficar: max εa (%) o ||Δx||∞ según el criterio."""
+            ks, errs = [], []
+            for r in res.historial[1:]:
+                if porcentual:
+                    if r.errores_pct is None or not np.any(np.isfinite(r.errores_pct)):
+                        continue
+                    e = float(np.nanmax(r.errores_pct))
+                else:
+                    e = r.error
+                if not math.isnan(e) and e > 0:
+                    ks.append(r.k)
+                    errs.append(e)
+            return ks, errs
 
         # Datos de Jacobi
         if res_j and len(res_j.historial) > 1:
-            iters_j = [r.k for r in res_j.historial[1:] if not math.isnan(r.error) and r.error > 0]
-            errs_j = [r.error for r in res_j.historial[1:] if not math.isnan(r.error) and r.error > 0]
+            iters_j, errs_j = _serie(res_j)
             if iters_j:
                 ax.plot(
                     iters_j, errs_j, marker="o", markersize=4,
@@ -852,8 +936,7 @@ class IterativosWidget(QWidget):
 
         # Datos de Gauss-Seidel
         if res_gs and len(res_gs.historial) > 1:
-            iters_gs = [r.k for r in res_gs.historial[1:] if not math.isnan(r.error) and r.error > 0]
-            errs_gs = [r.error for r in res_gs.historial[1:] if not math.isnan(r.error) and r.error > 0]
+            iters_gs, errs_gs = _serie(res_gs)
             if iters_gs:
                 ax.plot(
                     iters_gs, errs_gs, marker="s", markersize=4,
@@ -863,11 +946,12 @@ class IterativosWidget(QWidget):
 
         if datos_graficables:
             # Línea horizontal para la tolerancia requerida
-            ax.axhline(tol, color="#5BB98C", linestyle="--", linewidth=1.5, label=f"Tolerancia ε = {tol}")
+            etiqueta_tol = f"Tolerancia εs = {tol} %" if porcentual else f"Tolerancia ε = {tol}"
+            ax.axhline(tol, color="#5BB98C", linestyle="--", linewidth=1.5, label=etiqueta_tol)
             ax.set_yscale("log")
             ax.set_title("Convergencia del Error: Jacobi vs Gauss-Seidel (Semilog-y)", fontsize=11, fontweight="bold")
             ax.set_xlabel("Número de Iteración (k)")
-            ax.set_ylabel("Error ||x⁽ᵏ⁾ - x⁽ᵏ⁻¹⁾||_∞ (log)")
+            ax.set_ylabel("Mayor εa (%) (log)" if porcentual else "Error ||x⁽ᵏ⁾ - x⁽ᵏ⁻¹⁾||_∞ (log)")
             ax.legend(loc="upper right", framealpha=0.8)
         else:
             ax.text(

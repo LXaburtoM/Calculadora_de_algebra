@@ -110,6 +110,55 @@ class OperacionesWidget(QWidget):
         self.paginas.setCurrentIndex(idx)
         self.btn_calcular.setText("Evaluar" if idx == 3 else ("Verificar" if idx == 2 else "Calcular"))
 
+    # ── Carga desde la Guía del Examen ──────────────────────────────
+
+    def _ir_a_seccion(self, idx):
+        self.selector_seccion.seleccionar(idx)
+        self._cambiar_seccion(idx)
+
+    def cargar_matrices(self, op, A, B=None):
+        """op: índice de OPERACIONES_MATRICES (3 = A·B, 5 = inversa Gauss-Jordan, 6 = adjunta...)."""
+        self._ir_a_seccion(1)
+        self.combo_mat_op.setCurrentIndex(op)
+        self._actualizar_modo_mat(op)
+        self.spin_mA.setValue(len(A))
+        self.spin_nA.setValue(len(A[0]))
+        if B is not None:
+            self.spin_mB.setValue(len(B))
+            self.spin_nB.setValue(len(B[0]))
+        self._actualizar_tablas_mat()
+        self._llenar_matriz(self.tabla_A, [[formato_numero(x, True) for x in f] for f in A])
+        if B is not None:
+            self._llenar_matriz(self.tabla_B, [[formato_numero(x, True) for x in f] for f in B])
+
+    def cargar_vectores(self, v1, v2, op=0):
+        """op: 0 = suma, 1 = resta (índice de OPERACIONES_VECTORES)."""
+        self._ir_a_seccion(0)
+        self.combo_vec_op.setCurrentIndex(op)
+        self.spin_vec_n.setValue(len(v1))
+        self._actualizar_tablas_vec()
+        for tabla, v in ((self.tabla_v1, v1), (self.tabla_v2, v2)):
+            for i, x in enumerate(v):
+                tabla.item(0, i).setText(formato_numero(x, True))
+
+    def cargar_comb_lineal(self, columnas, b):
+        self._ir_a_seccion(2)
+        self.spin_cl_n.setValue(len(b))
+        self.spin_cl_k.setValue(len(columnas))
+        self._actualizar_tabla_cl()
+        for j, v in enumerate(columnas + [b]):
+            for i, x in enumerate(v):
+                self.tabla_cl.item(i, j).setText(formato_numero(x, True))
+
+    def cargar_independencia(self, vectores):
+        self._ir_a_seccion(3)
+        self.spin_il_n.setValue(len(vectores[0]))
+        self.spin_il_k.setValue(len(vectores))
+        self._actualizar_tabla_il()
+        for j, v in enumerate(vectores):
+            for i, x in enumerate(v):
+                self.tabla_il.item(i, j).setText(formato_numero(x, True))
+
     def _escalar(self):
         tabla = TablaMatriz(filas_visibles=1, encabezado_filas=False)
         tabla.horizontalHeader().setVisible(False)

@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (
     QScrollArea, QSizePolicy
 )
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont
+from PyQt6.QtGui import QFont, QFontDatabase
 
 import matplotlib
 matplotlib.use("QtAgg")
@@ -26,6 +26,7 @@ from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 
+from gui.fuentes import fuente_mono
 from core.metodos_numericos import (
     metodo_biseccion, preparar_datos_grafica, analisis_posicional_completo,
     demostracion_punto_flotante, calcular_errores_absoluto_relativo,
@@ -196,9 +197,21 @@ class MetodosNumericosWidget(QWidget):
         lbl_b = QLabel("Extremo superior (b):")
         self.txt_b = QLineEdit("3")
 
-        # Tolerancia E
-        lbl_tol = QLabel("Tolerancia absoluta (E):")
-        self.txt_tol = QLineEdit("0.0001")
+        # Criterio de paro: el de la guía del examen (εa %) o el del Programa 7 (cota absoluta)
+        lbl_criterio = QLabel("Criterio de paro:")
+        self.combo_criterio_bis = QComboBox()
+        self.combo_criterio_bis.addItem("εa (%) < εs  · guía del examen", "porcentual")
+        self.combo_criterio_bis.addItem("Cota (b − a)/2 ≤ E  · tolerancia absoluta", "cota")
+        self.combo_criterio_bis.setToolTip(
+            "Guía del examen: εa = |(xr nuevo − xr anterior) / xr nuevo| · 100 %, desde la 2.ª iteración.\n"
+            "Cota absoluta: Eb = (b − a)/2 del intervalo vigente."
+        )
+        self.combo_criterio_bis.currentIndexChanged.connect(self._al_cambiar_criterio_bis)
+
+        # Tolerancia
+        self.lbl_tol_bis = QLabel("Tolerancia εs (%):")
+        lbl_tol = self.lbl_tol_bis
+        self.txt_tol = QLineEdit("0.01")
 
         # Max iteraciones
         lbl_max = QLabel("Máximo de iteraciones:")
@@ -212,10 +225,12 @@ class MetodosNumericosWidget(QWidget):
         lay_form.addWidget(self.txt_a, 2, 1)
         lay_form.addWidget(lbl_b, 3, 0)
         lay_form.addWidget(self.txt_b, 3, 1)
-        lay_form.addWidget(lbl_tol, 4, 0)
-        lay_form.addWidget(self.txt_tol, 4, 1)
-        lay_form.addWidget(lbl_max, 5, 0)
-        lay_form.addWidget(self.txt_max_iter, 5, 1)
+        lay_form.addWidget(lbl_criterio, 4, 0)
+        lay_form.addWidget(self.combo_criterio_bis, 4, 1)
+        lay_form.addWidget(lbl_tol, 5, 0)
+        lay_form.addWidget(self.txt_tol, 5, 1)
+        lay_form.addWidget(lbl_max, 6, 0)
+        lay_form.addWidget(self.txt_max_iter, 6, 1)
 
         tarjeta_in.lay.addLayout(lay_form)
 
@@ -242,13 +257,63 @@ class MetodosNumericosWidget(QWidget):
             formato=False,
             mensaje_vacio="Configure los parámetros y presione 'Calcular Bisección' para ver la tabla iterativa."
         )
-        self.res_biseccion.texto.setFont(QFont("Consolas", 10))
+        self.res_biseccion.texto.setFont(fuente_mono())
+        # La tabla de iteraciones es ancha: mejor desplazarse que partir las filas
+        self.res_biseccion.texto.setLineWrapMode(self.res_biseccion.texto.LineWrapMode.NoWrap)
 
         return _crear_pagina_dividida(panel_izq, self.res_biseccion, factor_izq=4, factor_der=6)
+
+    def criterio_biseccion(self) -> str:
+        return self.combo_criterio_bis.currentData() or "porcentual"
+
+    def _al_cambiar_criterio_bis(self, _idx: int = 0):
+        if self.criterio_biseccion() == "porcentual":
+            self.lbl_tol_bis.setText("Tolerancia εs (%):")
+            self.txt_tol.setPlaceholderText("Ej: 0.01 (%), 1.5 (%)")
+        else:
+            self.lbl_tol_bis.setText("Tolerancia absoluta (E):")
+            self.txt_tol.setPlaceholderText("Ej: 0.0001")
+
+    def cargar_biseccion(self, fn: str, a: float, b: float, tol: float, max_iter: int = 100,
+                         criterio: str = "porcentual"):
+        """Carga un ejercicio de Bisección desde la Guía del Examen."""
+        self.selector_seccion.seleccionar(0)
+        self._cambiar_seccion(0)
+        self.txt_fn_biseccion.setText(fn)
+        self.txt_a.setText(f"{a:g}")
+        self.txt_b.setText(f"{b:g}")
+        self.combo_criterio_bis.setCurrentIndex(max(0, self.combo_criterio_bis.findData(criterio)))
+        self.txt_tol.setText(f"{tol:g}")
+        self.txt_max_iter.setText(str(max_iter))
+
+    def cargar_posicional(self, numero: str):
+        self.selector_seccion.seleccionar(2)
+        self._cambiar_seccion(2)
+        self.txt_posicional.setText(numero)
+
+    def _ir_a_errores(self, sub: int):
+        self.selector_seccion.seleccionar(3)
+        self._cambiar_seccion(3)
+        self.selector_sub_error.seleccionar(sub)
+        self.frame_calc_err.setVisible(sub == 1)
+        self.frame_prop_err.setVisible(sub == 2)
+
+    def cargar_errores(self, xv: float, xa: float):
+        self._ir_a_errores(1)
+        self.txt_xv.setText(f"{xv:g}")
+        self.txt_xa.setText(f"{xa:g}")
+
+    def cargar_propagacion(self, f: str, x: float, dx: float):
+        self._ir_a_errores(2)
+        self.txt_fn_prop.setText(f)
+        self.txt_x_prop.setText(f"{x:g}")
+        self.txt_dx_prop.setText(f"{dx:g}")
 
     def _cargar_ejemplo_biseccion(self, idx: int):
         if idx <= 0:
             return
+        # Los ejemplos del Programa 7 usan la tolerancia absoluta E
+        self.combo_criterio_bis.setCurrentIndex(self.combo_criterio_bis.findData("cota"))
         _, fn, a, b, tol, max_i = EJEMPLOS_BISECCION[idx]
         self.txt_fn_biseccion.setText(fn)
         self.txt_a.setText(str(a))
@@ -268,7 +333,9 @@ class MetodosNumericosWidget(QWidget):
             QMessageBox.critical(self, "Error de entrada", "Asegúrese de ingresar valores numéricos válidos en a, b, E y máximo de iteraciones.")
             return
 
-        res = metodo_biseccion(fn_str, a_val, b_val, tol_val, max_val)
+        criterio = self.criterio_biseccion()
+        porcentual = criterio == "porcentual"
+        res = metodo_biseccion(fn_str, a_val, b_val, tol_val, max_val, criterio)
 
         lineas: list[str] = [
             SEP,
@@ -276,7 +343,8 @@ class MetodosNumericosWidget(QWidget):
             SEP,
             f"Función: f(x) = {fn_str}",
             f"Intervalo inicial: [{a_val}, {b_val}]",
-            f"Tolerancia absoluta requerida: E = {tol_val}",
+            (f"Criterio de paro (guía): εa = |(xr nuevo − xr anterior)/xr nuevo| · 100 % < εs = {tol_val} %"
+             if porcentual else f"Tolerancia absoluta requerida: E = {tol_val}"),
             f"Límite máximo de iteraciones: Nmax = {max_val}",
             SUBSEP
         ]
@@ -296,6 +364,28 @@ class MetodosNumericosWidget(QWidget):
         if res["tabla"]:
             lineas.append("TABLA DE RESULTADOS ITERATIVOS:")
             lineas.append("(Nota: La tabla registra los valores de los extremos a y b antes de actualizar el intervalo)\n")
+        if res["tabla"] and porcentual:
+            # Formato de la guía: xl, xu, xr, f(xl), f(xu), f(xr), signo de f(xl)·f(xr) y εa (%)
+            lineas[-1] = ("(Nota: cada fila muestra xl y xu usados para calcular xr. Si f(xl)·f(xr) < 0 "
+                          "la raíz está en [xl, xr] → xu = xr; si es > 0 → xl = xr.)\n")
+            encabezado = (
+                f"{'k':>3} │ {'xl':>10} │ {'xu':>10} │ {'xr':>10} │ {'f(xl)':>11} │ {'f(xu)':>11} │ "
+                f"{'f(xr)':>11} │ {'f(xl)·f(xr)':>11} │ {'εa (%)':>11}"
+            )
+            lineas.append(encabezado)
+            lineas.append("─" * len(encabezado))
+            for fila in res["tabla"]:
+                def _v(x):
+                    return "indef" if isinstance(x, float) and math.isnan(x) else f"{x:.6f}"
+                ea = fila["eps_a_pct"]
+                ea_s = f"{ea:.6f}" if isinstance(ea, float) else str(ea)
+                lineas.append(
+                    f"{fila['k']:>3} │ {fila['a']:>10.6f} │ {fila['b']:>10.6f} │ {fila['xr']:>10.6f} │ "
+                    f"{_v(fila['fa']):>11} │ {_v(fila['fb']):>11} │ {_v(fila['fr']):>11} │ "
+                    f"{('< 0' if fila['signo'] == '−' else '> 0' if fila['signo'] == '+' else fila['signo']):>11} │ {ea_s:>11}"
+                )
+            lineas.append(SUBSEP)
+        elif res["tabla"]:
             encabezado = (
                 f"{'k':>3} │ {'a':>10} │ {'b':>10} │ {'xr':>11} │ {'f(a)':>11} │ {'f(b)':>11} │ {'f(xr)':>11} │ {'Eb (cota)':>11} │ {'Ea':>11} │ {'εa':>11}"
             )
@@ -329,7 +419,12 @@ class MetodosNumericosWidget(QWidget):
             else:
                 lineas.append(f"\n» RAÍZ APROXIMADA HALLADA: xr = {res['raiz']:.8f}")
             lineas.append(f"» VALOR f(xr): {res['f_raiz']:.8e}")
-            lineas.append(f"» ITERACIONES REALIZADAS: {res['iteraciones_realizadas']} de {res['n_teorico']} teóricas")
+            if porcentual:
+                ea_f = res.get("eps_a_final")
+                lineas.append(f"» ITERACIONES REALIZADAS: {res['iteraciones_realizadas']}")
+                lineas.append(f"» εa FINAL: {ea_f:.6f} %" if ea_f is not None else "» εa FINAL: — (solo hubo 1 iteración)")
+            else:
+                lineas.append(f"» ITERACIONES REALIZADAS: {res['iteraciones_realizadas']} de {res['n_teorico']} teóricas")
 
             if res["raiz_scipy"] is not None:
                 lineas.append(f"» CONTRASTE CON SciPy (bisect): {res['raiz_scipy']:.8f}")
@@ -345,7 +440,8 @@ class MetodosNumericosWidget(QWidget):
                 self.res_biseccion.resumen.mostrar(
                     "ok",
                     f"Raíz hallada: xr ≈ {res['raiz']:.6f}",
-                    f"{res['iteraciones_realizadas']} iters · Eb ≤ {tol_val:.1e}"
+                    (f"{res['iteraciones_realizadas']} iters · εa < {tol_val:g} %" if porcentual
+                     else f"{res['iteraciones_realizadas']} iters · Eb ≤ {tol_val:.1e}")
                 )
             else:
                 self.res_biseccion.resumen.mostrar(
@@ -603,7 +699,7 @@ class MetodosNumericosWidget(QWidget):
             formato=False,
             mensaje_vacio="Ingrese un número y presione 'Descomponer y Verificar' para analizar su representación posicional."
         )
-        self.res_posicional.texto.setFont(QFont("Consolas", 10))
+        self.res_posicional.texto.setFont(fuente_mono())
 
         return _crear_pagina_dividida(panel_izq, self.res_posicional, factor_izq=4, factor_der=6)
 
@@ -733,7 +829,7 @@ class MetodosNumericosWidget(QWidget):
             formato=False,
             mensaje_vacio="Seleccione una opción y presione 'Ejecutar Análisis'."
         )
-        self.res_errores.texto.setFont(QFont("Consolas", 10))
+        self.res_errores.texto.setFont(fuente_mono())
 
         # Ejecutar demostración de punto flotante por defecto
         self._analizar_punto_flotante()

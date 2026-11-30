@@ -105,6 +105,32 @@ class DeterminantesWidget(QWidget):
         return pagina_seccion([dims, self.selector_metodo],
                               [(tarjeta, 1), (None, 0), (self.teclado_det, 0)], self.res_det)
 
+    def cargar_determinante(self, A, metodo="reduccion"):
+        """Carga una matriz cuadrada en la sección Determinante (desde la Guía del Examen)."""
+        self.selector_seccion.seleccionar(0)
+        self._cambiar_seccion(0)
+        n = len(A)
+        self.spin_det_n.setValue(n)
+        self._actualizar_tabla_det()
+        for i in range(n):
+            for j in range(n):
+                self.tabla_det.item(i, j).setText(formato_numero(A[i][j], True))
+        if metodo == "sarrus" and n != 3:
+            metodo = "reduccion"
+        self.metodo = metodo
+        self.selector_metodo.seleccionar(list(METODOS).index(metodo))
+
+    def cargar_cramer(self, aug):
+        """Carga [A | b] en la sección Cramer (desde la Guía del Examen)."""
+        self.selector_seccion.seleccionar(1)
+        self._cambiar_seccion(1)
+        n = len(aug)
+        self.spin_cr_n.setValue(n)
+        self._actualizar_tablas_cramer()
+        for i in range(n):
+            for j in range(n + 1):
+                self.tabla_cr.item(i, j).setText(formato_numero(aug[i][j], True))
+
     def _elegir_metodo(self, metodo):
         self.metodo = metodo
         self._calcular_det(metodo)

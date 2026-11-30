@@ -211,6 +211,19 @@ class EcuacionesWidget(QWidget):
         self.lbl_modelo_info.setVisible(visible)
         self.tabla.parentWidget().ajustar_a_contenido()
 
+    def cargar_matriz_aumentada(self, aug):
+        """Carga una matriz aumentada [A | b] (desde la Guía del Examen)."""
+        m, n = len(aug), len(aug[0]) - 1
+        self.combo_modelos.setCurrentIndex(0)
+        self.spin_m.setValue(m)
+        self.spin_n.setValue(n)
+        self.actualizar_tabla()
+        for i in range(m):
+            for j in range(n + 1):
+                self.tabla.item(i, j).setText(formato_numero(aug[i][j], True))
+        self._mostrar_info(False)
+        self._limpiar_resultados()
+
     def cargar_modelo_seleccionado(self, idx):
         if idx <= 0:
             self._mostrar_info(False)
