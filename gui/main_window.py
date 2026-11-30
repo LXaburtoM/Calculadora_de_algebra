@@ -552,7 +552,7 @@ class MainWindow(QMainWindow):
         if selector is not None:
             for i in range(1, selector.count()):
                 dato = selector.itemData(i)
-                if dato["numero"] == datos.get("numero") and dato["etiqueta"] == datos.get("etiqueta"):
+                if dato and dato["numero"] == datos.get("numero") and dato["etiqueta"] == datos.get("etiqueta"):
                     selector.setCurrentIndex(i)
                     break
         self.activar_modulo(indice)

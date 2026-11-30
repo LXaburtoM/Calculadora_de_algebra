@@ -173,12 +173,24 @@ class TestCargasPorParte(unittest.TestCase):
             w.activar_modulo(i)
             self.assertFalse(selector.isHidden())
             for k in range(1, selector.count()):
+                if selector.itemData(k) is None:   # encabezado del ejercicio
+                    continue
                 with self.subTest(parte=selector.itemText(k)):
                     selector.setCurrentIndex(k)
                     selector._al_activar(k)
                     self.assertIs(w.stack.currentWidget(), w.modulos[i])
                     total += 1
         self.assertEqual(total, 215)
+        # En cada selector, encabezado + parte identifican el ejercicio sin repetirse
+        for i in con_selector:
+            selector, grupo, vistos = w.selectores_guia[i], "", set()
+            for k in range(1, selector.count()):
+                if selector.itemData(k) is None:
+                    grupo = selector.itemText(k)
+                    continue
+                clave = (grupo, selector.itemText(k).split(" · ", 1)[1])
+                self.assertNotIn(clave, vistos, selector.itemText(k))
+                vistos.add(clave)
         self.assertEqual(self.avisos, [])
 
     def test_menu_de_partes_en_la_guia(self):

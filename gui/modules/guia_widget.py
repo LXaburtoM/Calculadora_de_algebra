@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 
 from core.guia import TOTAL, todos, resolver
 from core.guia.cargas import por_modulo
+from core.guia.banco import titulo
 from gui.componentes import ControlSegmentado, Tarjeta
 from gui.entrada import boton_principal
 from gui import sonido
@@ -478,8 +479,19 @@ class SelectorGuia(QComboBox):
     def __init__(self, modulo: str, parent=None):
         super().__init__(parent)
         self.addItem("Guía del examen")
-        for numero, carga in por_modulo(modulo):
+        partes = por_modulo(modulo)
+        conteo = {}
+        for numero, _ in partes:
+            conteo[numero] = conteo.get(numero, 0) + 1
+        anterior = None
+        for numero, carga in partes:
+            # Si la parte no lleva el nombre del ejercicio («det(A)», «1) u + v»…), se pone
+            # encima un encabezado gris con el ejercicio, como las secciones de un menú
+            generica = conteo[numero] > 1 or carga["etiqueta"] != titulo(numero)
+            if generica and numero != anterior:
+                self._encabezado(titulo(numero))
             self.addItem(f"{numero} · {carga['etiqueta']}", dict(carga, numero=numero))
+            anterior = numero
         self.setToolTip("Carga un ejercicio de la guía con sus datos y lo calcula")
         # Mismo tamaño que el combo «Ejemplos» de los módulos
         self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -488,6 +500,15 @@ class SelectorGuia(QComboBox):
         self.setFixedHeight(32)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.activated.connect(self._al_activar)
+
+    def _encabezado(self, texto: str):
+        """Fila no seleccionable que agrupa las partes de un mismo ejercicio."""
+        self.addItem(texto)
+        item = self.model().item(self.count() - 1)
+        item.setFlags(Qt.ItemFlag.NoItemFlags)
+        fuente = item.font()
+        fuente.setBold(True)
+        item.setFont(fuente)
 
     def _al_activar(self, indice: int):
         carga = self.itemData(indice)
