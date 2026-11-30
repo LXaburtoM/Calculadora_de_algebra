@@ -21,6 +21,11 @@ class TestBancoGuia(unittest.TestCase):
         self.assertEqual(ejercicio(55)["minutos"], 10)
         self.assertEqual(ejercicio(87)["minutos"], 5)
 
+    def test_titulos_sin_repetir(self):
+        from core.guia.banco import titulo
+        titulos = [titulo(n) for n in range(1, TOTAL + 1)]
+        self.assertEqual(len(set(titulos)), TOTAL)
+
     def test_todos_se_resuelven_y_verifican(self):
         for n in range(1, TOTAL + 1):
             with self.subTest(numeral=n):
